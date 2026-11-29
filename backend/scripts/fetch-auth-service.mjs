@@ -21,7 +21,15 @@ if (process.platform !== 'linux' || process.arch !== 'x64') {
   process.exit(0);
 }
 
-const version = authServiceVersion();
+let version;
+try {
+  version = authServiceVersion();
+} catch (error) {
+  // The service's source isn't in this checkout (a host that copies only backend/): deploy without it rather than
+  // blocking every deploy. The API then keeps Node's own sign-in and logs why.
+  say(`can't read the service's source (${error.code ?? error.message}); the API will use Node sign-in`);
+  process.exit(0);
+}
 const repo = e.AUTH_SERVICE_REPO || 'Pablojha/arcella';
 const url = `https://github.com/${repo}/releases/download/auth-service-builds/arcella-auth-${version}-linux-x64`;
 const dir = fileURLToPath(new URL('../bin/', import.meta.url));
