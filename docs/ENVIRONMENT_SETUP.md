@@ -45,8 +45,8 @@ Each part of Arcella reads its settings from the environment. The `.env.example`
 
 | Variable | Notes |
 |---|---|
-| `VITE_API_URL` | Locally `http://localhost:5000`. In production with cookies, leave it **empty** so calls go to the site's own `/api`, which Vercel forwards to Render. |
-| `VITE_SOCKET_URL` | When `VITE_API_URL` is empty: the API's own address for real-time connections (Vercel can't forward WebSockets) |
+| `VITE_API_URL` | Locally `http://localhost:5000`. In production with cookies, set it to **`/`** (or empty) so calls go to the site's own `/api`, which Vercel forwards to Render. |
+| `VITE_SOCKET_URL` | When `VITE_API_URL` is `/`: the API's own address for real-time connections (Vercel can't forward WebSockets) |
 
 ## Generating secrets
 

@@ -36,7 +36,7 @@ Session cookies only reach the API if the browser sees it as the same site. `fro
 
 **This step is required, even in Node mode.** This branch moves sessions from `localStorage` to cookies in both sign-in modes. `vercel.app` and `onrender.com` are different sites, so with today's `VITE_API_URL` pointing at Render, browsers won't send the cookies and nobody could stay signed in. Change the Vercel variables in the same release that merges the branch.
 
-1. In Vercel, set `VITE_API_URL` to empty and `VITE_SOCKET_URL=https://arcella-api-pablojha.onrender.com`, then redeploy.
+1. In Vercel, set `VITE_API_URL=/` (the site's own `/api`; an empty value works too) and `VITE_SOCKET_URL=https://arcella-api-pablojha.onrender.com`, then redeploy.
 2. In Render (the API), set `TRUST_PROXY=2` (Vercel, then Render's proxy). The sign-in limits and device list then see members' real addresses.
 3. Check:
    - sign in and out;
