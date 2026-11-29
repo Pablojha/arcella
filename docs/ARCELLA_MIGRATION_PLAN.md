@@ -9,8 +9,8 @@ The principle: **additive only.** No collection is dropped, no field removed or 
 | 1 | New collections (`DailyActive`, `Department`, `Employee`, `Case`, `Approval`, `Incident`, `FeatureFlag`, `DomainEvent`) | Created by Mongoose on first write; indexes built by `syncIndexes` at start, like today | Yes: unused collections can be dropped |
 | 2 | The ten departments | Defined in code (`config/hq.js`), so no seeding is needed | Yes |
 | 3–4 | Employee records for the founder and existing staff | Created the first time each one uses a staff route: super admins as head of the Executive Office, the other roles in their own department, with no extra permissions, so nobody gains or loses access | Yes |
-| 5 | Optional fields on `Report`, `SupportTicket` (`case`, `priority`) | Absent on old documents; the code treats absent as "no case yet" | Yes |
-| 6 | Open reports and tickets | A one-time, idempotent backfill opens a `Case` for each **open** one; closed ones stay as they are | Yes: the cases can be deleted, and the originals are untouched |
+| 5 | Optional `Report.author` | Set when content is removed from now on; absent on older reports | Yes |
+| 6 | Work already waiting | At each start, `backfillCases()` opens a case for every open report, open support request, pending document verification and unverified firm that has none. Running it again opens nothing | Yes: the cases can be deleted, and the originals are untouched |
 | 7 | `AuditLog` TTL from 1 to 3 years | `AuditLog.syncIndexes()` at start rebuilds the changed index; `collMod` needs more than the `readWrite` role. Entries are kept | Yes |
 | 8 | 2FA required for staff | Enforced on HQ now, and on `/admin` once its screens move into HQ (Phase 4). Staff without 2FA keep their member account and are asked to set it up | Yes |
 

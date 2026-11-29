@@ -18,6 +18,7 @@ MongoDB (Atlas M0, one database), accessed only through Mongoose models in `back
 | College | Colleges with `domains`, `admin`, `coAdmin` | |
 | Verification | College verification requests (email or document stored as a Buffer, not selected by default) | → User, College, reviewer |
 | Firm | Company pages: `owner`, `admins[]`, team, followers, `verified` | → User |
+| Community | Topic communities: `owner`, `moderators[]`, `members[]`, `banned[]` (not selected by default), `topic`, `rules[]`; `Post.community` links its posts | → User; index on `members` |
 | Job, Application, Resume | Listings, applications with a status pipeline and a private resume Buffer | → Firm, User |
 | Message, GroupMessage, ChatState | 1:1 and college chats; per-user pin, hide and read state | → User, College |
 | Notification, PushSubscription | In-app notifications, Web Push endpoints | → User |
@@ -36,18 +37,17 @@ MongoDB (Atlas M0, one database), accessed only through Mongoose models in `back
 | Model | Purpose | Notes |
 |---|---|---|
 | `DailyActive` ✅ | `{ user, day }`, unique; written at most once a day per member by the `auth` middleware | DAU, MAU, retention and activation. Kept 400 days (TTL). |
-| `Department` | Only if departments need editable fields (objectives in Phase 2) | The ten departments are defined in `config/hq.js`; heads are employees with level `head`. |
+| `Department` ✅ | `key` (unique), `objectives[]` (title, metric, target, due, done), `updatedBy` | Names and responsibilities live in `config/hq.js`; heads are employees with level `head`. |
 | `Employee` ✅ | `user → User` (unique), `title`, `departments[]` with a level each (head, lead, member, intern), `manager → Employee`, `permissions[]`, `status` (invited, active, offboarded), dates | Linked to the canonical User; private HR fields are never added to User. |
-| `Case` | The workflow engine: `type`, `department`, `title`, `status`, `priority`, `owner`, `assignee`, `due`, `subject` (type and id of any canonical record), `fields` (validated per type), `notes[]` (internal), `history[]` (append-only), `resolution` | One collection serves support, moderation, appeals, verification, CRM, feature requests, onboarding and the rest; see the plan. |
+| `Case` ✅ | The workflow engine: `type`, `department`, `title`, `status`, `priority`, `owner`, `assignee`, `due`, `subject` (type and id of any canonical record), `fields` (validated per type), `notes[]` (internal), `history[]` (append-only), `resolution` | One collection serves support, moderation, appeals, verification, CRM, feature requests, onboarding and the rest; see the plan. |
 | `Approval` | `action`, `payload`, `requestedBy`, `decidedBy` (must differ), `status`, `reason`, `expiresAt` | Two-person rule for high-risk actions. |
 | `Incident` | `code` (INC-n), `severity`, `category`, `services[]`, `commander`, `owner`, `status` (lifecycle), `timeline[]` (append-only), `rootCause`, `actions[]` | Never deleted; edits are added to the timeline. |
 | `FeatureFlag` | `key`, `enabled`, `audience` (staff, percentage), `updatedBy` | |
-| `DomainEvent` | Outbox: `type`, `subject`, `key` (unique, for idempotency), `status`, `attempts`, `error` | Feeds HQ queues from platform actions. |
+| `DomainEvent` ✅ | Outbox: `type`, `subject`, `key` (unique, for idempotency), `status`, `attempts`, `error` | Feeds HQ queues from platform actions. |
 
 Existing models gain only optional fields:
 
-- `Report`: `case → Case`.
-- `SupportTicket`: `case → Case`, `priority`.
+- `Report`: `author` (who posted removed content, so they can be told and appeal). Cases point at their subject, so `Report` and `SupportTicket` need no link back.
 - `AuditLog`: the TTL is lengthened to 3 years (see the security audit).
 
 No field is removed or renamed, and no existing document needs rewriting. See [ARCELLA_MIGRATION_PLAN.md](ARCELLA_MIGRATION_PLAN.md).

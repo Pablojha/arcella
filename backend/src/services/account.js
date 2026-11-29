@@ -2,6 +2,7 @@ import Answer from '../models/Answer.js';
 import Application from '../models/Application.js';
 import ChatState from '../models/ChatState.js';
 import Comment from '../models/Comment.js';
+import Community from '../models/Community.js';
 import Connection from '../models/Connection.js';
 import Critique from '../models/Critique.js';
 import Device from '../models/Device.js';
@@ -58,6 +59,9 @@ const MENTIONS = [
   [Firm, 'team'],
   [Firm, 'followers'],
   [Firm, 'admins'],
+  [Community, 'members'],
+  [Community, 'moderators'],
+  [Community, 'banned'],
   [Job, 'savedBy'],
   [User, 'blocked'],
 ];
@@ -132,6 +136,11 @@ export async function exportAccount(userId) {
 export async function deleteAccount(userId) {
   const user = await User.findById(userId).select('avatar cover');
   if (!user) return;
+  // A community outlives its owner when a moderator can take over; otherwise it goes with them.
+  for (const { _id, moderators: [heir] } of await Community.find({ owner: userId }).select('moderators').lean()) {
+    if (heir) await Community.updateOne({ _id }, { owner: heir, $pull: { moderators: heir } });
+    else await removeContent('community', _id);
+  }
   for (const [type, Model, field] of OWNED) {
     for (const { _id } of await Model.find({ [field]: userId }).select('_id').lean()) await removeContent(type, _id);
   }

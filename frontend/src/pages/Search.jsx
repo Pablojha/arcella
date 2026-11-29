@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Search as SearchIcon, SearchX } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import CommunityCard from '../components/communities/CommunityCard';
 import FirmCard from '../components/firms/FirmCard';
 import JobCard from '../components/jobs/JobCard';
 import PersonCard from '../components/network/PersonCard';
@@ -52,8 +53,8 @@ export default function Search() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <SearchInput value={query} onChange={setQuery} placeholder="People, projects, jobs, firms, questions" autoFocus />
-      {!term && <EmptyState icon={SearchIcon} title="Search Arcella" text="Find people by name, skill or software, plus projects, open jobs, firms and questions." />}
+      <SearchInput value={query} onChange={setQuery} placeholder="People, projects, jobs, firms, communities, questions" autoFocus />
+      {!term && <EmptyState icon={SearchIcon} title="Search Arcella" text="Find people by name, skill or software, plus projects, open jobs, firms, communities and questions." />}
       {term && loading && !results && <ListSkeleton count={3} lines={0} />}
       {empty && <EmptyState icon={SearchX} title={`Nothing found for “${term}”`} text="Try another word, a college or a software name like Revit." />}
       {results && (
@@ -62,6 +63,7 @@ export default function Search() {
           <Group title="Projects" items={results.projects} grid render={(project) => <ProjectCard project={project} />} />
           <Group title="Open jobs" items={results.jobs} render={(job) => <JobCard job={job} />} />
           <Group title="Firms" items={results.firms} render={(firm) => <FirmCard firm={firm} />} />
+          <Group title="Communities" items={results.communities} render={(community) => <CommunityCard community={community} />} />
           <Group title="Questions" items={results.questions} render={(question) => <QuestionCard question={question} />} />
         </>
       )}

@@ -1,4 +1,5 @@
 import Comment from '../models/Comment.js';
+import Community from '../models/Community.js';
 import Connection from '../models/Connection.js';
 import Firm from '../models/Firm.js';
 import Follow from '../models/Follow.js';
@@ -18,8 +19,9 @@ import { excerpt, tokensOf } from '../utils/text.js';
 const AUTHOR = { path: 'author', select: CARD };
 const MENTIONS = { path: 'mentions', select: 'username' };
 const FIRM = { path: 'firm', select: 'name slug logo verified' };
+const COMMUNITY = { path: 'community', select: 'name slug' };
 const REPLY_TO = { path: 'replyTo', select: 'name username' };
-const WITH_ORIGINAL = [AUTHOR, MENTIONS, FIRM, { path: 'repostOf', populate: [AUTHOR, MENTIONS, FIRM] }];
+const WITH_ORIGINAL = [AUTHOR, MENTIONS, FIRM, COMMUNITY, { path: 'repostOf', populate: [AUTHOR, MENTIONS, FIRM, COMMUNITY] }];
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Feed photos range from portrait 4:5 to landscape 1.91:1, like Instagram; anything beyond is cropped to fit.
 const MIN_ASPECT = 4 / 5;
@@ -91,14 +93,20 @@ async function readablePost(req) {
   return post;
 }
 
+/** Members a community's moderators removed can still read it, but not post, comment or like there. */
+async function assertNotBanned(user, community) {
+  if (community && (await Community.exists({ _id: community, banned: user._id }))) throw new ApiError(403, "This community's moderators removed you, so you can't take part here");
+}
+
 export async function feed(req, res) {
-  const { scope, author, college, saved, video, tag, firm } = req.query;
+  const { scope, author, college, saved, video, tag, firm, community } = req.query;
   if (college) assertMember(req.user, college);
   const hidden = await hiddenIds(req.user);
   const filter = { college: college ?? null, author: { $nin: hidden } };
   if (video) filter.video = { $type: 'string' };
   if (tag) filter.tags = tag.toLowerCase();
   if (firm) filter.firm = firm;
+  if (community) filter.community = community;
   if (saved) {
     filter.saves = req.user._id;
     // Saved group posts stay listed only while the viewer can still read that group.
@@ -107,9 +115,10 @@ export async function feed(req, res) {
   }
   if (author) filter.author.$eq = author;
   else if (scope === 'network') {
-    // People the viewer is connected with or follows, plus posts by firms they follow.
+    // People the viewer is connected with or follows, plus posts by firms they follow and in communities they joined.
     const people = [req.user._id, ...(await Connection.idsOf(req.user._id)), ...(await Follow.find({ follower: req.user._id }).distinct('following'))];
-    filter.$or = [{ author: { $in: people } }, { firm: { $in: await Firm.find({ followers: req.user._id }).distinct('_id') } }];
+    const [firms, communities] = await Promise.all([Firm.find({ followers: req.user._id }).distinct('_id'), Community.find({ members: req.user._id }).distinct('_id')]);
+    filter.$or = [{ author: { $in: people } }, { firm: { $in: firms } }, { community: { $in: communities } }];
   }
   const page = await paginate(Post.find(filter).sort({ _id: -1 }).populate(WITH_ORIGINAL), req.query);
   res.json({ ...page, items: await cards(req.user, page.items, hidden) });
@@ -123,8 +132,9 @@ export async function get(req, res) {
 }
 
 export async function create(req, res) {
-  const { text, college, important, aspect, firm } = req.body;
-  if (firm && college) throw new ApiError(400, 'Firm posts are public, not for a college group');
+  const { text, college, important, aspect, firm, community } = req.body;
+  if ([college, firm, community].filter(Boolean).length > 1) throw new ApiError(400, 'A post goes to one place: a college group, a firm page or a community');
+  if (community && !(await Community.exists({ _id: community, members: req.user._id }))) throw new ApiError(403, 'Join the community to post in it');
   if (firm && !req.user.isAdmin && !(await Firm.exists({ _id: firm, ...firmsRunBy(req.user._id) }))) {
     throw new ApiError(403, "Only the firm's owner and admins can post as the firm");
   }
@@ -140,6 +150,7 @@ export async function create(req, res) {
     tags,
     mentions,
     firm,
+    community,
     college,
     important,
     images: await saveFiles(images, 'posts'),
@@ -148,7 +159,7 @@ export async function create(req, res) {
   });
   if (important) await announce(req.user, post);
   await notifyMentions(req.user, mentions, { text, link: `/posts/${post._id}`, college });
-  await post.populate([AUTHOR, MENTIONS, FIRM]);
+  await post.populate([AUTHOR, MENTIONS, FIRM, COMMUNITY]);
   const [card] = await cards(req.user, [post.toObject()]);
   res.status(201).json(card);
 }
@@ -171,13 +182,13 @@ export async function update(req, res) {
 
 export async function remove(req, res) {
   const post = found(await Post.findById(req.params.id), 'Post');
-  await assertCanManage(req.user, post.author, post.college);
+  await assertCanManage(req.user, post.author, post.college, post.community);
   await removeContent('post', post._id);
   res.json({ ok: true });
 }
 
 export async function like(req, res) {
-  await readablePost(req);
+  await assertNotBanned(req.user, (await readablePost(req)).community);
   const { doc, active, count } = await toggle(Post, req.params.id, 'likes', req.user._id);
   if (active) await notify({ user: doc.author, actor: req.user._id, type: 'like', text: excerpt(doc.text), link: `/posts/${doc._id}` });
   res.json({ liked: active, likesCount: count });
@@ -227,6 +238,7 @@ export async function comments(req, res) {
  */
 export async function addComment(req, res) {
   const post = await readablePost(req);
+  await assertNotBanned(req.user, post.community);
   const { text, parent: parentId } = req.body;
   const target = parentId && found(await Comment.findOne({ _id: parentId, post: post._id }).select('author parent').lean(), 'Comment');
   const { mentions } = await tagsAndMentions(req.user, text);
@@ -254,7 +266,7 @@ export async function likeComment(req, res) {
 export async function removeComment(req, res) {
   const post = await readablePost(req);
   const comment = found(await Comment.findOne({ _id: req.params.commentId, post: post._id }), 'Comment');
-  if (!same(post.author, req.user._id)) await assertCanManage(req.user, comment.author, post.college);
+  if (!same(post.author, req.user._id)) await assertCanManage(req.user, comment.author, post.college, post.community);
   const removed = 1 + (await Comment.countDocuments({ parent: comment._id }));
   await removeContent('comment', comment._id);
   res.json({ removed });

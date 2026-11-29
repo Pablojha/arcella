@@ -125,6 +125,15 @@ Connect to the API origin with `auth: { token }`. Each socket joins its member's
 | PUT | `/api/firms/:id/admins/:userId` | the firm's owner or a site admin | make a team member a firm admin (they're notified) |
 | DELETE | `/api/firms/:id/admins/:userId` | the firm's owner or a site admin | remove a firm admin |
 | POST | `/api/firms/:id/work` | member | "I work here" (self-declared, so it grants no hiring rights) |
+| GET | `/api/communities` | member | communities (`q`, `topic`, `mine` = joined), each with `membersCount` and `joined` |
+| POST | `/api/communities` | member | create one (`name`, `topic`, `about`, up to 10 `rules`); the creator owns it |
+| GET | `/api/communities/:slug` | member | one community with owner, moderators and rules; `joined`, `isOwner`, `moderates`, `banned`, and `stats` for moderators |
+| PATCH | `/api/communities/:id` | moderators (name and topic: owner) | edit |
+| DELETE | `/api/communities/:id` | owner or site admin | delete it with its posts |
+| POST | `/api/communities/:id/join` | member | join or leave (not the owner; not someone removed) |
+| GET | `/api/communities/:id/members` | member (`banned=true`: moderators) | members with their `role` |
+| PUT / DELETE | `/api/communities/:id/moderators/:userId` | owner or site admin | make a member a moderator, or stop |
+| PUT / DELETE | `/api/communities/:id/bans/:userId` | moderators (a moderator: owner only) | remove a member (they can still read, but not rejoin, post, comment or like there), or let them back |
 | GET | `/api/mentorship/mentors` | member | mentors |
 | PUT | `/api/mentorship/settings` | member | settings |
 | GET | `/api/mentorship/sessions` | member | sessions |
@@ -191,6 +200,7 @@ Connect to the API origin with `auth: { token }`. Each socket joins its member's
 | GET | `/api/support/mine` | member | the member's requests with replies |
 | POST | `/api/support/:id/replies` | the member who asked | follow up (reopens the request) |
 | GET | `/api/support/queue` | staff · `support:read` | requests by `status` (open by default) |
+| POST | `/api/support/appeals` | member | appeal a removal of your own content (`report` from the removal notice, `text`), once per decision |
 | POST | `/api/support/:id/answer` | staff · `support:answer` | reply with `text` and/or `close`; the member is notified, the action audited |
 | GET | `/api/admin/stats` | staff · `stats:read` | live counts, `joined7`, `joined30`, `active7` and 12 weeks of sign-ups (`growth`) |
 | GET | `/api/admin/users` | staff · `users:read` | users (`q`, `college`, `role`, `status`) |
@@ -209,8 +219,22 @@ Connect to the API origin with `auth: { token }`. Each socket joins its member's
 | PATCH | `/api/admin/firms/:id` | staff · `firms:moderate` | set the `verified` badge |
 | DELETE | `/api/admin/firms/:id` | staff · `firms:moderate` | remove with a `reason`, which the owner is told |
 | GET | `/api/admin/audit` | staff · `audit:read` | the audit log (`action` prefix, `actor`, `target`) |
-| GET | `/api/hq/v1/me` | employee | the member's employee record, their `permissions`, and whether `twoFactor` is on |
-| GET | `/api/hq/v1/departments` | employee with two-factor | the ten departments with responsibilities, heads and team `size` |
+| GET | `/api/hq/v1/me` | member | the employee record, `permissions` and whether `twoFactor` is on; an invited member gets their `invitation`; anyone else 403 |
+| POST | `/api/hq/v1/invitation/accept` · `/decline` | invited member | answer an invitation |
+| GET | `/api/hq/v1/overview` | HQ · `analytics:read` | the command centre: every figure with `label`, `window`, `source`, `formula` and `value`, or `unavailable` with the reason; `countingSince` |
+| GET | `/api/hq/v1/departments` | HQ | the ten departments with responsibilities, heads and team `size` |
+| GET | `/api/hq/v1/departments/:key` | HQ | one department: `members` with their level, `objectives`, `canEdit` |
+| PUT | `/api/hq/v1/departments/:key/objectives` | the department's heads, or `departments:manage` | replace its objectives (up to 20) |
+| GET | `/api/hq/v1/employees` | HQ | the directory (`status` active, invited or offboarded; `department`) |
+| GET | `/api/hq/v1/employees/:id` | HQ | one employee; recent `activity` only for themselves and `employees:manage` |
+| POST | `/api/hq/v1/employees/invite` | HQ · `employees:manage` | invite an existing account by `email`, with `title`, `department` and `level` |
+| PATCH | `/api/hq/v1/employees/:id` | HQ · `employees:manage` | `title`, `departments`, `manager`, `permissions`: never your own record, and only permissions you hold yourself |
+| GET | `/api/hq/v1/cases` | HQ | cases of the kinds the viewer's permissions or departments cover (`type`, `mine`, `overdue`, `done`), open ones by due time, plus the `types` they can see |
+| GET | `/api/hq/v1/cases/:id` | HQ, same scope | one case with `notes`, `history`, `moves` the viewer may make, `canWork`, `overdue` |
+| PATCH | `/api/hq/v1/cases/:id` | the type's permission | `assignee` (a colleague whose permissions cover it; they're notified), `priority`, `due` |
+| POST | `/api/hq/v1/cases/:id/transition` | the type's permission | `{ to, note }` along an allowed move; an appeal can't be decided by the moderator who made the decision |
+| POST | `/api/hq/v1/cases/:id/notes` | the type's permission | an internal note |
+| POST | `/api/hq/v1/employees/:id/offboard` | HQ · `employees:manage` | with a `reason`: ends HQ access and grants, removes any site role below yours, signs out every device |
 
 ## Roles
 
@@ -220,8 +244,8 @@ Site staff roles, each with every permission of the roles before it (`backend/sr
 |---|---|
 | `support` | `admin:access`, `users:read`, `reports:read`, `stats:read`, `support:read`, `support:answer` |
 | `moderator` | `reports:resolve`, `users:suspend`, `jobs:moderate` |
-| `admin` | `users:verify`, `users:ban`, `colleges:manage`, `firms:moderate`, `audit:read` (and `isAdmin`, which ownership checks across the API use) |
-| `super_admin` | `roles:manage`. Addresses in `ADMIN_EMAIL` are always super admins. |
+| `admin` | `users:verify`, `users:ban`, `colleges:manage`, `firms:moderate`, `audit:read`, `analytics:read` (and `isAdmin`, which ownership checks across the API use) |
+| `super_admin` | `roles:manage`, `employees:manage`, `departments:manage`. Addresses in `ADMIN_EMAIL` are always super admins. |
 
 **Arcella HQ** (`/api/hq/v1`) is for members with an active employee record (`Employee`). Staff with a site role get one the first time they need it. Everything except `/me` also needs two-factor sign-in. Permissions granted to an employee in HQ count, on top of their role's, only while two-factor sign-in is on.
 

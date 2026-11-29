@@ -21,7 +21,7 @@ No feature was found **Broken**, and none is **UI only**. No button in the app i
 | | Visibility controls per post | Partial | Posts are public or limited to a college group; there's no "connections only". |
 | | Ranking | Partial | Chronological ("For you" and "My network"), cursor-paginated. No relevance ranking. |
 | | Reactions beyond like | Missing | |
-| Communities | Topic communities with rules, moderators, join and leave, community posts | Missing | Only colleges act as groups (verified members, admins, moderators, group chat, group posts). |
+| Communities | Topic communities with rules, moderators, join and leave, community posts, member removal, insights, reports, search | Tested | Built after the audit (`/communities`, `/c/:slug`). Colleges stay the verified groups. |
 | Networking | Connections, follow, suggestions, search, alumni by college, firm pages, block | Tested | |
 | | Recommendations (endorsements) | Missing | |
 | Visual | Stories, reels, project galleries with critiques, saved posts | Tested | |

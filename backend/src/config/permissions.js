@@ -7,11 +7,17 @@ export const ROLES = ['user', 'support', 'moderator', 'admin', 'super_admin'];
 const GRANTS = {
   support: ['admin:access', 'users:read', 'reports:read', 'stats:read', 'support:read', 'support:answer'],
   moderator: ['reports:resolve', 'users:suspend', 'jobs:moderate'],
-  admin: ['users:verify', 'users:ban', 'colleges:manage', 'firms:moderate', 'audit:read'],
-  super_admin: ['roles:manage'],
+  admin: ['users:verify', 'users:ban', 'colleges:manage', 'firms:moderate', 'audit:read', 'analytics:read', 'incidents:manage', 'flags:manage', 'system:read'],
+  super_admin: ['roles:manage', 'employees:manage', 'departments:manage'],
 };
 
 export const PERMISSIONS = Object.fromEntries(ROLES.map((role, index) => [role, ROLES.slice(1, index + 1).flatMap((each) => GRANTS[each])]));
+
+/** What can be granted to an employee in HQ: everything except choosing site roles, which stays with super admins. */
+export const GRANTABLE = Object.values(GRANTS).flat().filter((permission) => permission !== 'roles:manage');
+
+/** Grants that need a second person's approval (see services/approvals.js). */
+export const SENSITIVE = ['users:ban', 'audit:read', 'employees:manage', 'departments:manage', 'flags:manage'];
 
 export const rankOf = (role) => Math.max(0, ROLES.indexOf(role ?? 'user'));
 

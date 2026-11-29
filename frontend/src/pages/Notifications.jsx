@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ArrowBigUp, AtSign, LifeBuoy, BadgeCheck, Bell, BriefcaseBusiness, CircleAlert, CircleCheck, HandHeart, Heart, MessageSquare, MessageSquareText, Repeat2, Reply, Rss, Shield, ShieldAlert, ShieldCheck, TriangleAlert, UserCheck, UserPlus } from 'lucide-react';
+import { ArrowBigUp, AtSign, LifeBuoy, BadgeCheck, Bell, BriefcaseBusiness, Building2, CircleAlert, CircleCheck, HandHeart, Heart, MessageSquare, MessageSquareText, Repeat2, Reply, Rss, Shield, ShieldAlert, ShieldCheck, TriangleAlert, UserCheck, UserPlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Logo from '../components/brand/Logo';
 import Avatar from '../components/ui/Avatar';
@@ -36,6 +36,12 @@ const TYPES = {
   application: { icon: BriefcaseBusiness, text: 'applied to your role' },
   mention: { icon: AtSign, text: 'mentioned you' },
   firm_admin: { icon: Shield, text: 'made you an admin of their firm page' },
+  community_mod: { icon: Shield, text: 'made you a moderator of their community' },
+  hq_invite: { icon: Building2, text: 'invited you to join the Arcella team' },
+  case_assigned: { icon: Building2, text: 'assigned you a case in HQ' },
+  case_escalated: { icon: CircleAlert, text: 'A case in your department is overdue' },
+  content_removed: { icon: CircleAlert, text: 'removed something you posted. You can appeal' },
+  appeal_decided: { icon: ShieldCheck, text: 'decided your appeal' },
   support_reply: { icon: LifeBuoy, text: 'The Arcella team replied to your request' },
   job_removed: { icon: CircleAlert, text: 'removed your job post' },
   firm_removed: { icon: CircleAlert, text: 'removed your firm page' },

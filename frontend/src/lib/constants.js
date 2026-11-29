@@ -86,6 +86,8 @@ export const SUPPORT_TOPICS = [
 
 export const FIRM_SIZES = ['1-10', '11-50', '51-200', '200+'];
 
+export const COMMUNITY_TOPICS = ['Design', 'Technology', 'Sustainability', 'Urbanism', 'History and theory', 'Careers', 'Education', 'Competitions', 'Software', 'Other'];
+
 export const EVENT_TYPES = [
   { value: 'site-visit', label: 'Site visit' },
   { value: 'webinar', label: 'Webinar' },
@@ -128,3 +130,31 @@ export const MENTOR_TOPICS =['Portfolio review', 'Thesis guidance', 'Internships
 
 const lastBatch = new Date().getFullYear() + 5;
 export const BATCH_YEARS = Array.from({ length: lastBatch - 1970 + 1 }, (_, index) => lastBatch - index);
+
+/** Permissions an employee can be granted in HQ (the API refuses any the granter doesn't hold themselves). */
+export const HQ_PERMISSIONS = [
+  { value: 'admin:access', label: 'Open the admin panel' },
+  { value: 'stats:read', label: 'See admin statistics' },
+  { value: 'analytics:read', label: 'See the command centre' },
+  { value: 'users:read', label: 'Look up members' },
+  { value: 'users:suspend', label: 'Suspend members' },
+  { value: 'users:ban', label: 'Ban members' },
+  { value: 'users:verify', label: 'Verify members' },
+  { value: 'reports:read', label: 'Read reports' },
+  { value: 'reports:resolve', label: 'Resolve reports' },
+  { value: 'support:read', label: 'Read support requests' },
+  { value: 'support:answer', label: 'Answer support requests' },
+  { value: 'jobs:moderate', label: 'Moderate jobs' },
+  { value: 'firms:moderate', label: 'Moderate and verify firms' },
+  { value: 'colleges:manage', label: 'Manage colleges' },
+  { value: 'audit:read', label: 'Read the audit log' },
+  { value: 'employees:manage', label: 'Invite, change and offboard employees' },
+  { value: 'departments:manage', label: 'Edit any department' },
+];
+
+export const HQ_LEVELS = [
+  { value: 'head', label: 'Head' },
+  { value: 'lead', label: 'Lead' },
+  { value: 'member', label: 'Member' },
+  { value: 'intern', label: 'Intern' },
+];

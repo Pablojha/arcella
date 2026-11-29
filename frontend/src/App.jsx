@@ -17,6 +17,8 @@ const page = (load) => Object.assign(lazy(load), { preload: load });
 
 const Admin = page(() => import('./pages/Admin'));
 const HQ = page(() => import('./pages/HQ'));
+const Communities = page(() => import('./pages/Communities'));
+const CommunityDetail = page(() => import('./pages/CommunityDetail'));
 const Auth = page(() => import('./pages/Auth'));
 const College = page(() => import('./pages/College'));
 const EventDetail = page(() => import('./pages/EventDetail'));
@@ -102,6 +104,8 @@ const PROTECTED = [
   ['more', More],
   ['admin', Admin],
   ['hq', HQ],
+  ['communities', Communities],
+  ['c/:slug', CommunityDetail],
 ];
 
 export default function App() {

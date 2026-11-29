@@ -12,6 +12,7 @@ import { disconnectDevices } from '../services/realtime.js';
 import { assertNotLocked, recordFailure, signOutDevices, startSession } from '../services/security.js';
 import { matchStep, newSecret, otpauthUrl } from '../services/totp.js';
 import { ApiError, found } from '../utils/errors.js';
+import { assertOff } from '../services/flags.js';
 
 const session = async (user, req) => ({ token: await startSession(user, req), user: await profileOf(user) });
 
@@ -55,6 +56,7 @@ async function useSecondFactor(user, code) {
  * only while codes are on: without them nothing proves ownership, so an existing account is never taken over.
  */
 export async function register(req, res) {
+  await assertOff('signups_paused', 'New sign-ups are paused for a short while. Please try again later.');
   const { name, email, password, type } = req.body;
   const existing = await User.findOne({ email });
   if (existing && (existing.emailVerified || !signupNeedsCode)) throw new ApiError(409, 'An account with this email already exists. Try logging in.');

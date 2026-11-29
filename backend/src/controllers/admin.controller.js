@@ -16,18 +16,20 @@ import User from '../models/User.js';
 import Verification from '../models/Verification.js';
 import { CARD, COLLEGE_ADMINS } from '../config/constants.js';
 import { env } from '../config/env.js';
-import { hasPermission, rankOf } from '../config/permissions.js';
+import { hasPermission } from '../config/permissions.js';
 import { deleteAccount } from '../services/account.js';
 import { audit } from '../services/audit.js';
-import { previewContent, removeContent } from '../services/content.js';
+import { CONTENT, previewContent, removeContent } from '../services/content.js';
+import { emit } from '../services/events.js';
 import { grantMembership, revokeMemberships } from '../services/membership.js';
 import { notify } from '../services/notify.js';
 import { disconnectDevices } from '../services/realtime.js';
 import { signOutDevices } from '../services/security.js';
+import { requestApproval } from '../services/approvals.js';
+import { assertOutranks } from '../services/staff.js';
 import { membersOf } from '../utils/access.js';
 import { ApiError, found } from '../utils/errors.js';
 import { paginate } from '../utils/query.js';
-import { same } from '../utils/shape.js';
 import { searchRegex } from '../utils/text.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -87,17 +89,17 @@ export async function user(req, res) {
 }
 
 /** Staff can't act on themselves or on staff of their own rank or above. */
-async function assertOutranks(actor, targetId) {
-  if (same(actor._id, targetId)) throw new ApiError(400, "You can't change your own account here");
-  const target = found(await User.findById(targetId), 'User');
-  if (rankOf(target.role) >= rankOf(actor.role)) throw new ApiError(403, 'You can only act on accounts below your own role');
-  return target;
-}
-
-/** Super admins give or take staff roles. Addresses in ADMIN_EMAIL stay super admins (the list wins at their next sign-in). */
+/**
+ * Super admins give or take staff roles. Making someone an admin or super admin needs a second super admin's approval.
+ * Addresses in ADMIN_EMAIL stay super admins (the list wins at their next sign-in).
+ */
 export async function setRole(req, res) {
   const target = await assertOutranks(req.user, req.params.id);
   if (env.adminEmails.includes(target.email)) throw new ApiError(400, 'This address is in ADMIN_EMAIL, so it is always a super admin');
+  if (['admin', 'super_admin'].includes(req.body.role)) {
+    const approval = await requestApproval(req, 'site_role', { user: String(target._id), role: req.body.role }, `Make ${target.name} ${req.body.role.replace('_', ' ')}`);
+    return res.status(202).json({ approval });
+  }
   const previous = target.role;
   target.role = req.body.role;
   await target.save();
@@ -170,9 +172,14 @@ export async function resolveReport(req, res) {
     if (!hasPermission(req.user, 'users:ban')) throw new ApiError(403, 'Only admins can remove accounts. Suspend it from Users instead.');
     if (await User.exists({ _id: report.target, role: { $nin: ['user', null] } })) throw new ApiError(400, 'Staff accounts cannot be removed from a report');
     await deleteAccount(report.target);
-  } else if (remove) await removeContent(report.type, report.target);
-  await Report.updateMany({ type: report.type, target: report.target, status: 'open' }, { status: remove ? 'removed' : 'dismissed', resolvedBy: req.user._id });
+  }
+  // Whoever posted removed content is told why, and can appeal to someone other than this moderator.
+  const author = remove && report.type !== 'user' ? (await previewContent(report.type, report.target))?.[CONTENT[report.type][2]]?._id : undefined;
+  if (remove && report.type !== 'user') await removeContent(report.type, report.target);
+  await Report.updateMany({ type: report.type, target: report.target, status: 'open' }, { status: remove ? 'removed' : 'dismissed', resolvedBy: req.user._id, ...(author && { author }) });
+  if (author) await notify({ user: author, actor: req.user._id, type: 'content_removed', text: `Your ${report.type} broke the rules (${report.reason})`, link: `/help?appeal=${report._id}` });
   await audit(req, `report.${remove ? 'remove' : 'dismiss'}`, { type: report.type, id: report.target }, { reason: report.reason });
+  await emit('report.resolved', { target: report.target, removed: remove }, report._id);
   res.json({ ok: true });
 }
 
@@ -206,6 +213,7 @@ export async function firms(req, res) {
 export async function verifyFirm(req, res) {
   const firm = found(await Firm.findByIdAndUpdate(req.params.id, { verified: req.body.verified }, { new: true }).select('name verified owner'), 'Firm');
   await audit(req, `firm.${firm.verified ? 'verify' : 'unverify'}`, { type: 'firm', id: firm._id }, { name: firm.name });
+  if (firm.verified) await emit('firm.verified', { firm: firm._id });
   res.json({ _id: firm._id, verified: firm.verified });
 }
 

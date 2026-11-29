@@ -25,6 +25,8 @@ export const env = {
   giphyKey: e.GIPHY_API_KEY,
   // Claude API key for the AI assistant (server only). Without it the AI features stay switched off.
   anthropicKey: e.ANTHROPIC_API_KEY,
+  // The public repository whose deploys and checks HQ's engineering page shows; empty turns it off.
+  githubRepo: e.GITHUB_REPO ?? 'Pablojha/arcella',
   // Web Push keys (generate once with `npx web-push generate-vapid-keys`); the subject is a contact for push services.
   vapid: {
     publicKey: e.VAPID_PUBLIC_KEY,

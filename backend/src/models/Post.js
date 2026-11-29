@@ -19,6 +19,8 @@ const postSchema = new Schema(
     college: ref('College', { default: null }),
     // Posted on behalf of a firm by its owner or one of its admins; it shows under the firm's name.
     firm: ref('Firm'),
+    // Posted in a topic community the author belongs to; anyone can read it there.
+    community: ref('Community'),
     // Read from the text: #hashtags (lowercase) and the members it @mentions.
     tags: [String],
     mentions: [ref('User')],
@@ -33,5 +35,6 @@ postSchema.index({ saves: 1, _id: -1 });
 postSchema.index({ repostOf: 1, author: 1 });
 postSchema.index({ tags: 1, _id: -1 });
 postSchema.index({ firm: 1, _id: -1 });
+postSchema.index({ community: 1, _id: -1 });
 
 export default model('Post', postSchema);

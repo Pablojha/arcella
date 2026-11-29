@@ -4,6 +4,7 @@ import Job, { openRoles } from '../models/Job.js';
 import { CARD } from '../config/constants.js';
 import { removeFiles, saveFile, saveFiles } from '../services/storage.js';
 import { assertCanManage, firmsRunBy, runsFirm } from '../utils/access.js';
+import { emit } from '../services/events.js';
 import { notify } from '../services/notify.js';
 import { ApiError, found } from '../utils/errors.js';
 import { paginate, toggle } from '../utils/query.js';
@@ -80,6 +81,7 @@ export async function create(req, res) {
   const firm = new Firm({ ...req.body, slug: await uniqueSlug(Firm, req.body.name), owner: req.user._id, team: [req.user._id] });
   await applyFiles(firm, req.files);
   await firm.save();
+  await emit('firm.created', { firm: firm._id, name: firm.name }, firm._id);
   res.status(201).json(firm);
 }
 

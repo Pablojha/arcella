@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import Verification from '../models/Verification.js';
 import { CARD } from '../config/constants.js';
 import { grantMembership, sameMembership } from '../services/membership.js';
+import { emit } from '../services/events.js';
 import { notify, notifyMany } from '../services/notify.js';
 import { checkCode, resendCode } from '../services/otp.js';
 import { profileOf } from '../services/profile.js';
@@ -59,6 +60,7 @@ export async function uploadDocument(req, res) {
     docMime: fileInfo(req.file).mime,
   });
   await notifyMany({ users: [college.admin, college.coAdmin].filter(Boolean), actor: req.user._id, type: 'verify_request', text: college.name, link: '/college?tab=review' });
+  await emit('verification.requested', { verification: request._id, user: String(req.user._id), college: String(college._id), collegeName: college.name }, request._id);
   res.status(201).json({ verification: { _id: request._id, status: request.status, method: request.method, college: { _id: college._id, name: college.name } } });
 }
 
@@ -89,5 +91,6 @@ export async function review(req, res) {
   );
   if (approved) await grantMembership(request.user, request, req.user._id);
   else await notify({ user: request.user, actor: req.user._id, type: 'verify_rejected', text: note, link: '/college' });
+  await emit('verification.reviewed', { verification: request._id, approved }, request._id);
   res.json({ ok: true });
 }

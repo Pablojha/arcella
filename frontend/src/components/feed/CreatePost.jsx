@@ -24,8 +24,8 @@ const SHORTCUTS = [
 ];
 
 /** "Create a post" sheet. In the main feed it also offers quick links to the other creators. */
-/** With `firm`, the post goes out under the firm's name (for its owner and admins). */
-export default function CreatePost({ open, onClose, onCreated, college, firm, onStory }) {
+/** With `firm`, the post goes out under the firm's name (for its owner and admins); with `community`, into that community. */
+export default function CreatePost({ open, onClose, onCreated, college, firm, community, onStory }) {
   const { user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
@@ -53,14 +53,14 @@ export default function CreatePost({ open, onClose, onCreated, college, firm, on
     try {
       // The first photo's shape lets the feed size the post before its photos load.
       const aspect = images[0] && (await aspectOf(images[0]));
-      const post = await api.post('/posts', toFormData({ text, college, firm: firm?._id, images, video, important: important || undefined, aspect }), upload.config);
+      const post = await api.post('/posts', toFormData({ text, college, firm: firm?._id, community: community?._id, images, video, important: important || undefined, aspect }), upload.config);
       onCreated(post);
       setText('');
       setImages([]);
       setVideo(null);
       setImportant(false);
       onClose();
-      toast.success(college ? 'Posted to your college group' : 'Posted');
+      toast.success(college ? 'Posted to your college group' : community ? `Posted in ${community.name}` : 'Posted');
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -94,8 +94,8 @@ export default function CreatePost({ open, onClose, onCreated, college, firm, on
         <div className="flex items-center gap-3">
           <Avatar user={user} size={42} />
           <div className="min-w-0">
-            <p className="truncate font-medium">{firm ? `${firm.name} · by ${user.name}` : user.name}</p>
-            <p className="text-xs text-muted">{college ? 'Only verified members of your college will see this' : firm ? 'Visible to everyone, and in the feeds of the firm’s followers' : 'Visible to everyone on Arcella'}</p>
+            <p className="truncate font-medium">{firm ? `${firm.name} · by ${user.name}` : community ? `${user.name} in ${community.name}` : user.name}</p>
+            <p className="text-xs text-muted">{college ? 'Only verified members of your college will see this' : firm ? 'Visible to everyone, and in the feeds of the firm’s followers' : community ? 'Visible to everyone, and in the feeds of the community’s members' : 'Visible to everyone on Arcella'}</p>
           </div>
         </div>
         <textarea value={text} onChange={(event) => setText(event.target.value)} rows={5} maxLength={3000} placeholder="Share a sketch, a site visit, a jury moment…" className={`input resize-none ${important ? 'border-alert' : ''}`} />

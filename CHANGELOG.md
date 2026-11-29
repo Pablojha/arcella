@@ -1,5 +1,24 @@
 # Changelog
 
+## November 2026: HQ workflows and appeals (on the `hq` branch, not released yet)
+
+- **Workflows** in HQ: reports, support requests, college document verifications and new firms each open a case in the right department. Cases have an assignee, priority, due time, internal notes and a history that's only ever added to. They follow on their own as the work is done in the existing queues.
+- Overdue cases are escalated to urgent, and the department's heads are told.
+- **Appeals:** when something you posted is removed after a report, you're told why and can appeal once. Someone other than the moderator who removed it decides, and you're told the outcome.
+
+## November 2026: Arcella HQ core (on the `hq` branch, not released yet)
+
+- **Command centre** (for admins and people granted it): members, daily and monthly active members, retention, content, reports, documents and support requests waiting, open roles, applications, verified colleges and firms. Every figure says how it's counted, over what window and from where, and figures without a real source say so.
+- **People:** invite members of Arcella to the team by their account's email, then set their title, departments, level, manager and HQ permissions. Offboarding ends their access and signs them out everywhere. Each step is in the audit log.
+- **Departments:** each one's team and objectives, kept by its heads.
+
+## November 2026: communities (on the `hq` branch, not released yet)
+
+- **Communities** (More → Communities): topic groups anyone can read and members post in, each with a description and rules. Find them under Discover by topic or name, or in search.
+- Posts in a community show "in <community>" and reach its members' My network feeds.
+- The **owner** picks moderators. **Moderators** keep the rules up to date, remove posts and comments, and remove members, who can still read but can't rejoin, post, comment or like there. Only moderators see the insights: members, posts, and posts and posters this week.
+- Communities can be reported to Arcella's team. If an owner deletes their account, a moderator takes over.
+
 ## November 2026: Arcella HQ foundation (on the `hq` branch, not released yet)
 
 - **Arcella HQ** at `/hq`, the company's own workspace, linked from More for staff. Members who aren't on the team get "not found".

@@ -144,6 +144,14 @@ function PostBody({ post, repost, onDeleted, onAuthorBlocked, showComments = fal
           </span>
         </p>
       )}
+      {post.community && (
+        <p className="truncate px-3 pt-2 text-[13px] text-muted">
+          in{' '}
+          <Link to={`/c/${post.community.slug}`} className="font-medium text-ink hover:underline">
+            {post.community.name}
+          </Link>
+        </p>
+      )}
       <header className="flex items-center justify-between gap-3 px-3 py-2.5">
         {post.firm ? (
           <Link to={`/firms/${post.firm.slug}`} className="flex min-w-0 items-center gap-2.5 hover:opacity-80">

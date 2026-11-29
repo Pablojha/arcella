@@ -17,11 +17,12 @@ export const EXPERIENCE = ['fresher', '1-2', '3-5', '5+'];
 /** An application's stages; `withdrawn` is set only by the applicant, the rest only by the people hiring. */
 export const APPLICATION_STATUSES = ['applied', 'shortlisted', 'interview', 'offered', 'rejected', 'withdrawn'];
 export const FIRM_SIZES = ['1-10', '11-50', '51-200', '200+'];
+export const COMMUNITY_TOPICS = ['Design', 'Technology', 'Sustainability', 'Urbanism', 'History and theory', 'Careers', 'Education', 'Competitions', 'Software', 'Other'];
 export const EVENT_TYPES = ['site-visit', 'webinar', 'workshop', 'jury', 'competition'];
 export const SUBJECTS = ['Design', 'Structures', 'Thesis', 'Software', 'NATA', 'Careers'];
 export const RESOURCE_KINDS = ['notes', 'cad-blocks', 'sheets', 'templates', 'other'];
 export const SESSION_STATUSES = ['pending', 'accepted', 'declined', 'done', 'cancelled'];
-export const REPORT_TYPES = ['post', 'comment', 'project', 'story', 'question', 'answer', 'resource', 'job', 'event', 'firm', 'message', 'chat', 'user'];
+export const REPORT_TYPES = ['post', 'comment', 'project', 'story', 'question', 'answer', 'resource', 'job', 'event', 'firm', 'community', 'message', 'chat', 'user'];
 export const REPORT_REASONS = ['spam', 'harassment', 'inappropriate', 'fake', 'copyright', 'other'];
 
 /** Public user fields used whenever a user is shown as a card or byline. */

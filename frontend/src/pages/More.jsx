@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Bell, BookOpen, Bookmark, Building, Building2, CalendarDays, ChevronRight, Clapperboard, Compass, HandHeart, LifeBuoy, LogOut, MessageCircleQuestionMark, Settings, ShieldCheck, Shield } from 'lucide-react';
+import { Bell, BookOpen, Bookmark, Building, Building2, CalendarDays, ChevronRight, Clapperboard, Compass, HandHeart, LifeBuoy, LogOut, MessageCircleQuestionMark, Settings, ShieldCheck, Shield, UsersRound } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import SiteFooter from '../components/layout/SiteFooter';
 import Avatar from '../components/ui/Avatar';
@@ -13,6 +13,7 @@ import { can } from '../lib/permissions';
 import { useTitle } from '../hooks/useTitle';
 
 const MODULES = [
+  { to: '/communities', label: 'Communities', text: 'Topic groups to join', icon: UsersRound },
   { to: '/reels', label: 'Reels', text: 'Short videos', icon: Clapperboard },
   { to: '/explore', label: 'Explore', text: 'Portfolio gallery', icon: Compass },
   { to: '/firms', label: 'Firms', text: 'Practices and studios', icon: Building },
@@ -34,7 +35,8 @@ export default function More() {
   const modules = [
     ...MODULES,
     ...(user.moderates?.length ? [{ to: '/college?tab=review', label: 'Review requests', text: 'College verifications', icon: ShieldCheck }] : []),
-    ...(can(user, 'admin:access') ? [{ to: '/admin', label: 'Admin', text: 'Site management', icon: Shield }, { to: '/hq', label: 'Arcella HQ', text: 'The company workspace', icon: Building2 }] : []),
+    ...(can(user, 'admin:access') ? [{ to: '/admin', label: 'Admin', text: 'Site management', icon: Shield }] : []),
+    ...(can(user, 'admin:access') || user.staff ? [{ to: '/hq', label: 'Arcella HQ', text: 'The company workspace', icon: Building2 }] : []),
   ];
 
   return (

@@ -19,6 +19,7 @@ Object.assign(process.env, {
   SMTP_HOST: '',
   CLOUDINARY_CLOUD_NAME: '',
   GIPHY_API_KEY: '',
+  GITHUB_REPO: '',
 });
 // A stand-in for the Claude API, so the AI features are tested end to end without a real key or any cost. It
 // records each request and answers like the Messages API: JSON for structured outputs, text otherwise, and a refusal
@@ -981,6 +982,68 @@ test('lets a firm owner choose admins, who post as the firm and see its insights
   await call('POST', '/posts', { token: mia.token, form: { text: 'Still here?', firm: firm._id }, status: 403 });
 });
 
+test('runs topic communities with rules, moderators, bans and posts that reach members’ feeds', async () => {
+  const [owner, mod, fan, troll] = await Promise.all([join('cora', 'Cora Owner', 'professional'), join('milo', 'Milo Mod', 'alumni'), join('fern', 'Fern Fan', 'student'), join('trey', 'Trey Troll', 'student')]);
+  const rules = [{ title: 'Credit the architect', detail: 'Name the designer of every building you post.' }];
+  await call('POST', '/communities', { token: owner.token, body: { name: 'Brutalism', topic: 'Nope' }, status: 400 });
+  const created = await call('POST', '/communities', { token: owner.token, body: { name: 'Brutalism Lovers', about: 'Concrete, honestly.', topic: 'History and theory', rules } });
+  const url = `/communities/${created._id}`;
+  for (const member of [mod, fan, troll]) assert.equal((await call('POST', `${url}/join`, { token: member.token })).joined, true);
+  await call('POST', `${url}/join`, { token: owner.token, status: 400 });
+
+  const listed = await call('GET', '/communities?topic=History and theory', { token: fan.token });
+  assert.deepEqual([listed.items[0].name, listed.items[0].membersCount, listed.items[0].joined], ['Brutalism Lovers', 4, true]);
+  assert.equal((await call('GET', '/search?q=brutalism', { token: fan.token })).communities.length, 1);
+
+  // Only the owner picks moderators, and only from the members.
+  await call('PUT', `${url}/moderators/${mod.user._id}`, { token: fan.token, status: 403 });
+  await call('PUT', `${url}/moderators/${people.admin.user._id}`, { token: owner.token, status: 400 });
+  await call('PUT', `${url}/moderators/${mod.user._id}`, { token: owner.token });
+  const page = await call('GET', `/communities/${created.slug}`, { token: mod.token });
+  assert.deepEqual([page.moderates, page.isOwner, page.moderators[0].username, page.stats.members], [true, false, mod.user.username, 4]);
+  assert.equal('stats' in (await call('GET', `/communities/${created.slug}`, { token: fan.token })), false);
+  const { items: roles } = await call('GET', `${url}/members`, { token: fan.token });
+  assert.deepEqual(roles.map((member) => member.role).sort(), ['member', 'member', 'moderator', 'owner']);
+
+  // Moderators keep the rules; only the owner renames.
+  await call('PATCH', url, { token: mod.token, body: { rules: [...rules, { title: 'No self-promotion' }] } });
+  await call('PATCH', url, { token: mod.token, body: { name: 'Concrete Club' }, status: 403 });
+  await call('PATCH', url, { token: fan.token, body: { about: 'Mine now' }, status: 403 });
+
+  // Members post; outsiders can't. Posts show in the community and in members' network feeds.
+  await call('POST', '/posts', { token: people.asha.token, form: { text: 'Drive-by', community: created._id }, status: 403 });
+  const post = await call('POST', '/posts', { token: fan.token, form: { text: 'Barbican at dusk #brutalism', community: created._id } });
+  assert.equal(post.community.slug, created.slug);
+  const spam = await call('POST', '/posts', { token: troll.token, form: { text: 'Buy followers', community: created._id } });
+  assert.equal((await call('GET', `/posts?community=${created._id}`, { token: people.asha.token })).items.length, 2);
+  assert.ok((await call('GET', '/posts?scope=network', { token: mod.token })).items.some((item) => item._id === post._id));
+
+  // A moderator removes the spam and bans its author, who can then read but not take part or rejoin.
+  await call('DELETE', `/posts/${spam._id}`, { token: fan.token, status: 403 });
+  await call('DELETE', `/posts/${spam._id}`, { token: mod.token });
+  await call('PUT', `${url}/bans/${mod.user._id}`, { token: mod.token, status: 403 });
+  await call('PUT', `${url}/bans/${troll.user._id}`, { token: mod.token });
+  await call('POST', `${url}/join`, { token: troll.token, status: 403 });
+  await call('POST', '/posts', { token: troll.token, form: { text: 'Back again', community: created._id }, status: 403 });
+  await call('POST', `/posts/${post._id}/comments`, { token: troll.token, body: { text: 'Boring' }, status: 403 });
+  await call('POST', `/posts/${post._id}/like`, { token: troll.token, status: 403 });
+  assert.equal((await call('GET', `/communities/${created.slug}`, { token: troll.token })).banned, true);
+  await call('GET', `${url}/members?banned=true`, { token: fan.token, status: 403 });
+  assert.equal((await call('GET', `${url}/members?banned=true`, { token: mod.token })).items[0].username, troll.user.username);
+  await call('DELETE', `${url}/bans/${troll.user._id}`, { token: owner.token });
+  await call('POST', `${url}/join`, { token: troll.token });
+
+  // Communities can be reported; deleting one removes its posts. An owner who leaves Arcella hands over to a moderator.
+  await call('POST', '/reports', { token: fan.token, body: { type: 'community', target: created._id, reason: 'inappropriate' } });
+  assert.ok((await call('GET', '/admin/reports', { token: people.admin.token })).items.some((report) => report.type === 'community'));
+  await call('DELETE', '/users/me', { token: owner.token, body: { password: 'password123' } });
+  const handed = await call('GET', `/communities/${created.slug}`, { token: mod.token });
+  assert.deepEqual([handed.isOwner, handed.moderators.length], [true, 0]);
+  await call('DELETE', url, { token: fan.token, status: 403 });
+  await call('DELETE', url, { token: mod.token });
+  await call('GET', `/posts/${post._id}`, { token: fan.token, status: 404 });
+});
+
 test('takes support requests and problem reports, answered by support staff', async () => {
   const [pia, sol] = await Promise.all([join('pia', 'Pia Joshi', 'student'), join('sol', 'Sol Bhat', 'student')]);
   const { admin } = people;
@@ -1099,10 +1162,230 @@ test('lets only the Arcella team into HQ, with two-factor sign-in, and counts ea
   assert.equal(ttl.expireAfterSeconds, 3 * 365 * 24 * 60 * 60);
 });
 
-test('searches people, projects, jobs, firms and questions in one go', async () => {
+test('runs the team in HQ: real figures, invitations, permission grants, department objectives and offboarding', async () => {
+  const { _codeAt } = await import('../src/services/totp.js');
+  const { admin } = people;
+  const kiran = await join('kiran', 'Kiran Das', 'professional');
+
+  // The command centre shows only real figures, each with its definition; figures without a source say why.
+  const { metrics, countingSince } = await call('GET', '/hq/v1/overview', { token: admin.token });
+  const figure = (key) => metrics.find((metric) => metric.key === key);
+  assert.ok(figure('members').value >= 10);
+  assert.deepEqual(Object.keys(figure('members')).sort(), ['formula', 'group', 'key', 'label', 'source', 'value', 'window']);
+  assert.ok(figure('dau').value >= 1);
+  assert.match(figure('availability').unavailable, /No uptime monitor/);
+  assert.match(figure('retention7').unavailable, /Needs 14 days/);
+  assert.equal(countingSince, new Date().toISOString().slice(0, 10));
+  await call('GET', '/hq/v1/overview', { token: kiran.token, status: 403 });
+
+  // An invitation goes to an existing account, which accepts it in HQ.
+  await call('POST', '/hq/v1/employees/invite', { token: admin.token, body: { email: 'nobody@test.arcella', title: 'Ghost', department: 'support', level: 'member' }, status: 404 });
+  const invited = await call('POST', '/hq/v1/employees/invite', { token: admin.token, body: { email: 'kiran@test.arcella', title: 'Support lead', department: 'support', level: 'lead' } });
+  await call('POST', '/hq/v1/employees/invite', { token: admin.token, body: { email: 'kiran@test.arcella', title: 'Again', department: 'support', level: 'lead' }, status: 409 });
+  assert.equal((await call('GET', '/auth/me', { token: kiran.token })).user.staff, true);
+  assert.ok((await call('GET', '/notifications', { token: kiran.token })).items.some((item) => item.type === 'hq_invite'));
+  assert.equal((await call('GET', '/hq/v1/me', { token: kiran.token })).invitation.title, 'Support lead');
+  await call('POST', '/hq/v1/invitation/maybe', { token: kiran.token, status: 400 });
+  await call('POST', '/hq/v1/invitation/accept', { token: kiran.token });
+  const { secret } = await call('POST', '/auth/2fa/setup', { token: kiran.token });
+  await call('POST', '/auth/2fa/enable', { token: kiran.token, body: { code: _codeAt(secret, Math.floor(Date.now() / 30_000)) } });
+  const support = await call('GET', '/hq/v1/departments/support', { token: kiran.token });
+  const placed = support.members.find((member) => member.user.username === kiran.user.username);
+  assert.deepEqual([placed.title, placed.level, support.canEdit], ['Support lead', 'lead', false]);
+
+  // Grants: only permissions the granter holds, never site roles, never on your own record.
+  const url = `/hq/v1/employees/${invited._id}`;
+  await call('PATCH', url, { token: admin.token, body: { permissions: ['roles:manage'] }, status: 400 });
+  await call('PATCH', url, { token: kiran.token, body: { title: 'Head of everything' }, status: 403 });
+  const me = await call('GET', '/hq/v1/me', { token: admin.token });
+  await call('PATCH', `/hq/v1/employees/${me.employee._id}`, { token: admin.token, body: { title: 'Chief' }, status: 400 });
+  await call('GET', '/support/queue', { token: kiran.token, status: 403 });
+  await call('PATCH', url, { token: admin.token, body: { permissions: ['admin:access', 'support:read', 'support:answer'], departments: [{ department: 'support', level: 'head' }], manager: me.employee._id } });
+  await call('GET', '/support/queue', { token: kiran.token });
+
+  // Heads keep their department's objectives.
+  const objectives = [{ title: 'Answer every request within a day', metric: 'First response time', target: '< 24 h' }];
+  await call('PUT', '/hq/v1/departments/trust/objectives', { token: kiran.token, body: { objectives }, status: 403 });
+  await call('PUT', '/hq/v1/departments/support/objectives', { token: kiran.token, body: { objectives } });
+  assert.equal((await call('GET', '/hq/v1/departments/support', { token: admin.token })).objectives[0].target, '< 24 h');
+
+  // Activity history is shown to the person and to those who manage employees, not to everyone.
+  const own = await call('GET', url, { token: kiran.token });
+  assert.deepEqual([own.manager.title, own.activity.map((entry) => entry.action).includes('employee.join')], ['Founder', true]);
+  assert.equal('activity' in (await call('GET', `/hq/v1/employees/${me.employee._id}`, { token: kiran.token })), false);
+
+  // Offboarding ends HQ access, staff grants and every session at once, and is in the audit log.
+  await call('POST', `/hq/v1/employees/${me.employee._id}/offboard`, { token: admin.token, body: { reason: 'Leaving' }, status: 400 });
+  await call('POST', `${url}/offboard`, { token: admin.token, body: { reason: 'Moved on' } });
+  await call('GET', '/auth/me', { token: kiran.token, status: 401 });
+  const { items: log } = await call('GET', '/admin/audit?action=employee', { token: admin.token });
+  assert.deepEqual(['employee.invite', 'employee.join', 'employee.update', 'employee.offboard'].filter((action) => log.some((entry) => entry.action === action)).length, 4);
+  assert.equal((await call('GET', '/hq/v1/employees?status=offboarded', { token: admin.token })).items[0].user.username, kiran.user.username);
+});
+
+test('turns reports, requests, verifications and new firms into HQ cases that follow the tools and take appeals', async () => {
+  const { _codeAt } = await import('../src/services/totp.js');
+  const { escalateOverdue } = await import('../src/services/cases.js');
+  const { backfillCases, emit } = await import('../src/services/events.js');
+  const { default: Case } = await import('../src/models/Case.js');
+  const { admin } = people;
+  const [lena, omar, mod] = await Promise.all([join('lena', 'Lena Roy', 'student'), join('omar', 'Omar Ali', 'student'), join('modi', 'Modi Verma', 'professional')]);
+  await call('PATCH', `/admin/users/${mod.user._id}/role`, { token: admin.token, body: { role: 'moderator' } });
+  const { secret } = await call('POST', '/auth/2fa/setup', { token: mod.token });
+  await call('POST', '/auth/2fa/enable', { token: mod.token, body: { code: _codeAt(secret, Math.floor(Date.now() / 30_000)) } });
+  const caseAbout = async (type, id, token = admin.token) => (await call('GET', `/hq/v1/cases?type=${type}&limit=50`, { token })).items.find((item) => item.subject.id === id);
+
+  // Two reports of one post make one moderation case in Trust and Safety.
+  const post = await call('POST', '/posts', { token: lena.token, form: { text: 'Totally legit giveaway' } });
+  await call('POST', '/reports', { token: omar.token, body: { type: 'post', target: post._id, reason: 'spam' } });
+  await call('POST', '/reports', { token: people.bilal.token, body: { type: 'post', target: post._id, reason: 'fake' } });
+  const moderation = await caseAbout('moderation', post._id);
+  assert.deepEqual([moderation.department, moderation.status, moderation.label, moderation.overdue], ['trust', 'new', 'Moderation', false]);
+  const url = `/hq/v1/cases/${moderation._id}`;
+  assert.equal((await call('GET', url, { token: admin.token })).fields.reports, 2);
+
+  // Only colleagues whose permissions cover the case; only the moves its type allows.
+  await call('PATCH', url, { token: admin.token, body: { assignee: lena.user._id }, status: 400 });
+  await call('PATCH', url, { token: admin.token, body: { assignee: mod.user._id, priority: 'high' } });
+  assert.ok((await call('GET', '/notifications', { token: mod.token })).items.some((item) => item.type === 'case_assigned'));
+  await call('POST', `${url}/transition`, { token: mod.token, body: { to: 'actioned' }, status: 400 });
+  await call('POST', `${url}/transition`, { token: mod.token, body: { to: 'investigating', note: 'Looks like a scam' } });
+  await call('POST', `${url}/notes`, { token: mod.token, body: { text: 'Same text as three other accounts' } });
+
+  // Removing it in the report queue finishes the case and tells the author, who can appeal once.
+  const report = (await call('GET', '/admin/reports', { token: admin.token })).items.find((item) => item.target === post._id);
+  await call('POST', `/admin/reports/${report._id}/resolve`, { token: admin.token, body: { action: 'remove' } });
+  const settled = await call('GET', url, { token: admin.token });
+  assert.deepEqual([settled.status, Boolean(settled.closedAt), settled.notes[0].text, settled.history.at(-1).note], ['actioned', true, 'Same text as three other accounts', 'Removed from the report queue']);
+  const notice = (await call('GET', '/notifications', { token: lena.token })).items.find((item) => item.type === 'content_removed');
+  assert.equal(notice.link, `/help?appeal=${report._id}`);
+  await call('POST', '/support/appeals', { token: omar.token, body: { report: report._id, text: 'Not my post but still' }, status: 404 });
+  await call('POST', '/support/appeals', { token: lena.token, body: { report: report._id, text: 'It was a real giveaway from my studio.' } });
+  await call('POST', '/support/appeals', { token: lena.token, body: { report: report._id, text: 'Please look again, really.' }, status: 409 });
+
+  // The moderator who removed it can't decide the appeal; another one can, and the member hears the outcome.
+  const appeal = await caseAbout('appeal', report._id);
+  await call('POST', `/hq/v1/cases/${appeal._id}/transition`, { token: admin.token, body: { to: 'overturned' }, status: 403 });
+  await call('POST', `/hq/v1/cases/${appeal._id}/transition`, { token: mod.token, body: { to: 'overturned', note: 'You may post it again' } });
+  assert.match((await call('GET', '/notifications', { token: lena.token })).items.find((item) => item.type === 'appeal_decided').text, /accepted: You may post it again/);
+
+  // A support request's case follows the conversation in the support queue.
+  const ticket = await call('POST', '/support', { token: lena.token, body: { topic: 'account', subject: 'Change my username', message: 'Can I change my username please?' } });
+  assert.equal((await caseAbout('support', ticket._id)).status, 'new');
+  await call('POST', `/support/${ticket._id}/answer`, { token: admin.token, body: { text: 'Yes, in Edit profile.' } });
+  assert.equal((await caseAbout('support', ticket._id)).status, 'waiting');
+  await call('POST', `/support/${ticket._id}/replies`, { token: lena.token, body: { text: 'I can’t find it.' } });
+  assert.equal((await caseAbout('support', ticket._id)).status, 'in_progress');
+  await call('POST', `/support/${ticket._id}/answer`, { token: admin.token, body: { text: 'Fixed it for you.', close: true } });
+  assert.equal((await call('GET', '/hq/v1/cases?type=support&done=true&limit=50', { token: admin.token })).items.find((item) => item.subject.id === ticket._id).status, 'closed');
+
+  // A new firm waits for verification; verifying it in firm moderation finishes the case.
+  const firm = await call('POST', '/firms', { token: lena.token, form: { name: 'Roy Studio' } });
+  assert.equal((await caseAbout('firm_verification', firm._id)).department, 'partnerships');
+  await call('PATCH', `/admin/firms/${firm._id}`, { token: admin.token, body: { verified: true } });
+  assert.equal(await caseAbout('firm_verification', firm._id), undefined);
+
+  // People outside a case type's department and permissions don't see it at all.
+  await call('GET', url, { token: lena.token, status: 403 });
+  const { default: Employee } = await import('../src/models/Employee.js');
+  await Employee.create({ user: omar.user._id, title: 'Designer', departments: [{ department: 'product' }], status: 'active' });
+  const setup = await call('POST', '/auth/2fa/setup', { token: omar.token });
+  await call('POST', '/auth/2fa/enable', { token: omar.token, body: { code: _codeAt(setup.secret, Math.floor(Date.now() / 30_000)) } });
+  assert.deepEqual((await call('GET', '/hq/v1/cases', { token: omar.token })).types, []);
+  await call('GET', url, { token: omar.token, status: 404 });
+
+  // Overdue cases become urgent once; repeated events and backfills never open a second case.
+  await Case.updateOne({ _id: appeal._id }, { closedAt: null, due: new Date(Date.now() - 1000) });
+  await escalateOverdue();
+  const escalated = await Case.findById(appeal._id).lean();
+  assert.deepEqual([escalated.priority, Boolean(escalated.escalatedAt), escalated.history.at(-1).action], ['urgent', true, 'escalated']);
+  const before = await Case.countDocuments({ type: 'support' });
+  await emit('support.created', { ticket: ticket._id, subject: 'Twice' }, 'same-key');
+  await emit('support.created', { ticket: ticket._id, subject: 'Twice' }, 'same-key');
+  assert.equal(await Case.countDocuments({ type: 'support' }), before + 1);
+  await mongoose.connection.collection('reports').insertOne({ reporter: new mongoose.Types.ObjectId(omar.user._id), type: 'user', target: new mongoose.Types.ObjectId(lena.user._id), reason: 'spam', status: 'open', createdAt: new Date() });
+  assert.ok((await backfillCases()) >= 1);
+  assert.equal(await backfillCases(), 0);
+});
+
+test('asks a second person to approve high-risk changes, and keeps incidents, switches and engineering honest', async () => {
+  const { _codeAt } = await import('../src/services/totp.js');
+  const { admin } = people;
+  const code = (secret, ahead = 0) => _codeAt(secret, Math.floor(Date.now() / 30_000) + ahead);
+  const [yara, zeke] = await Promise.all([join('yara', 'Yara Sen', 'professional'), join('zeke', 'Zeke Paul', 'professional')]);
+
+  // While nobody else could approve, the founder's change applies at once and is recorded as theirs alone.
+  const sole = await call('PATCH', `/admin/users/${yara.user._id}/role`, { token: admin.token, body: { role: 'admin' }, status: 202 });
+  assert.deepEqual([sole.approval.status, sole.approval.sole], ['approved', true]);
+  assert.equal((await call('GET', '/auth/me', { token: yara.token })).user.role, 'admin');
+
+  // Once a second super admin uses two-factor sign-in, the next promotion waits for them.
+  const boss = await call('POST', '/auth/login', { body: { email: 'boss@test.arcella', password: 'password123' } });
+  const { secret } = await call('POST', '/auth/2fa/setup', { token: boss.token });
+  await call('POST', '/auth/2fa/enable', { token: boss.token, body: { code: code(secret) } });
+  const asked = await call('PATCH', `/admin/users/${zeke.user._id}/role`, { token: admin.token, body: { role: 'admin' }, status: 202 });
+  assert.equal(asked.approval.status, 'pending');
+  assert.equal((await call('GET', '/auth/me', { token: zeke.token })).user.role, 'user');
+  assert.ok((await call('GET', '/notifications', { token: boss.token })).items.some((item) => item.type === 'approval_requested'));
+  const decision = `/hq/v1/approvals/${asked.approval._id}/decision`;
+  await call('POST', decision, { token: admin.token, body: { approve: true }, status: 403 });
+  await call('POST', decision, { token: yara.token, body: { approve: true }, status: 403 });
+  const listed = await call('GET', '/hq/v1/approvals?status=pending', { token: boss.token });
+  assert.equal(listed.items.find((item) => item._id === asked.approval._id).canDecide, true);
+  await call('POST', decision, { token: boss.token, body: { approve: true, reason: 'Agreed in the weekly meeting' } });
+  await call('POST', decision, { token: boss.token, body: { approve: false }, status: 409 });
+  assert.equal((await call('GET', '/auth/me', { token: zeke.token })).user.role, 'admin');
+
+  // Sensitive HQ grants wait too; the rest of the change applies now. Old requests expire.
+  const { employee: yaraRecord } = await call('GET', '/hq/v1/me', { token: yara.token });
+  const granted = await call('PATCH', `/hq/v1/employees/${yaraRecord._id}`, { token: admin.token, body: { title: 'Head of Trust', permissions: ['audit:read'] } });
+  assert.deepEqual([granted.title, granted.permissions, granted.approval.status], ['Head of Trust', [], 'pending']);
+  const { default: Approval } = await import('../src/models/Approval.js');
+  await Approval.updateOne({ _id: granted.approval._id }, { expiresAt: new Date(Date.now() - 1000) });
+  await call('POST', `/hq/v1/approvals/${granted.approval._id}/decision`, { token: boss.token, body: { approve: true }, status: 410 });
+
+  // Switches: plain ones flip at once; pausing sign-ups needs approval, and really pauses them.
+  await call('PUT', '/hq/v1/flags/communities_paused', { token: admin.token, body: { enabled: true } });
+  await call('POST', '/communities', { token: zeke.token, body: { name: 'Paused Club', topic: 'Other' }, status: 503 });
+  await call('PUT', '/hq/v1/flags/communities_paused', { token: admin.token, body: { enabled: false } });
+  const pause = await call('PUT', '/hq/v1/flags/signups_paused', { token: admin.token, body: { enabled: true }, status: 202 });
+  await call('POST', `/hq/v1/approvals/${pause.approval._id}/decision`, { token: boss.token, body: { approve: true } });
+  const refused = await call('POST', '/auth/register', { body: { name: 'Late Comer', email: 'late@test.arcella', password: 'password123', type: 'student', acceptTerms: true }, status: 503 });
+  assert.match(refused.message, /paused/);
+  const resume = await call('PUT', '/hq/v1/flags/signups_paused', { token: admin.token, body: { enabled: false }, status: 202 });
+  await call('POST', `/hq/v1/approvals/${resume.approval._id}/decision`, { token: boss.token, body: { approve: true } });
+  assert.equal((await call('GET', '/hq/v1/flags', { token: admin.token })).items.find((flag) => flag.key === 'signups_paused').enabled, false);
+
+  // Incidents only move forward, need a root cause before review, keep every change, and can't be deleted.
+  const incident = await call('POST', '/hq/v1/incidents', { token: admin.token, body: { title: 'Photos not loading', severity: 'SEV-2', category: 'infrastructure', services: ['media'] } });
+  const at = `/hq/v1/incidents/${incident._id}`;
+  await call('POST', '/hq/v1/incidents', { token: zeke.token, body: { title: 'Not staff yet', severity: 'SEV-4', category: 'application' }, status: 403 });
+  await call('PATCH', at, { token: admin.token, body: { commander: people.chitra.user._id }, status: 400 });
+  await call('PATCH', at, { token: admin.token, body: { status: 'contained', owner: yara.user._id } });
+  await call('PATCH', at, { token: admin.token, body: { status: 'classified' }, status: 400 });
+  await call('PATCH', at, { token: admin.token, body: { status: 'reviewed' }, status: 400 });
+  await call('POST', `${at}/timeline`, { token: admin.token, body: { kind: 'communication', text: 'Posted a status note in the app' } });
+  await call('PATCH', at, { token: admin.token, body: { status: 'resolved' } });
+  const reviewed = await call('PATCH', at, { token: admin.token, body: { status: 'reviewed', rootCause: 'Cloudinary keys rotated without updating Render', preventive: ['Rotate keys with a checklist'] } });
+  assert.deepEqual([reviewed.number >= 1, Boolean(reviewed.resolvedAt), reviewed.timeline.length, reviewed.owner.username], [true, true, 5, yara.user.username]);
+  await call('DELETE', at, { token: admin.token, status: 404 });
+
+  // Engineering shows only what it can measure.
+  const engineering = await call('GET', '/hq/v1/engineering', { token: admin.token });
+  assert.equal(typeof engineering.api.uptimeSeconds, 'number');
+  assert.deepEqual([engineering.database.state, typeof engineering.database.pingMs], ['connected', 'number']);
+  assert.match(engineering.github.unavailable, /No repository/);
+  assert.match(engineering.errorTracking.unavailable, /No error tracker/);
+  assert.ok(engineering.events.done >= 1);
+  const { metrics } = await call('GET', '/hq/v1/overview', { token: admin.token });
+  assert.equal(metrics.find((metric) => metric.key === 'incidentsOpen').value, 0);
+  assert.ok(metrics.find((metric) => metric.key === 'approvalsPending').value >= 0);
+});
+
+test('searches people, projects, jobs, firms, communities and questions in one go', async () => {
   const result = await call('GET', '/search?q=bilal', { token: people.asha.token });
   assert.equal(result.people[0].name, 'Bilal Khan');
-  assert.deepEqual(Object.keys(result), ['people', 'projects', 'jobs', 'firms', 'questions']);
+  assert.deepEqual(Object.keys(result), ['people', 'projects', 'jobs', 'firms', 'communities', 'questions']);
 });
 
 test('exports a member’s own data as a file, without secrets', async () => {

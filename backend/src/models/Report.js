@@ -11,6 +11,8 @@ const reportSchema = new Schema(
     note: String,
     status: { type: String, enum: ['open', 'removed', 'dismissed'], default: 'open' },
     resolvedBy: ref('User'),
+    // Who posted removed content, kept so they can be told and can appeal.
+    author: ref('User'),
   },
   { timestamps: true },
 );

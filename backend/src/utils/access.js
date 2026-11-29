@@ -1,4 +1,5 @@
 import College from '../models/College.js';
+import Community from '../models/Community.js';
 import { ApiError } from './errors.js';
 import { same } from './shape.js';
 
@@ -39,8 +40,15 @@ export const firmsRunBy = (userId) => ({ $or: [{ owner: userId }, { admins: user
 /** Whether the user runs this (loaded) firm, or is a site admin: they post its roles and see its applicants. */
 export const runsFirm = (user, firm) => user.isAdmin || same(firm.owner, user._id) || (firm.admins ?? []).some((id) => same(id, user._id));
 
-/** Owners and site admins may manage content; college admins too when it belongs to their college. */
-export async function assertCanManage(user, ownerId, collegeId) {
+/** Filter for the communities a user moderates: as owner, or as a moderator the owner chose. */
+export const communitiesRunBy = (userId) => ({ $or: [{ owner: userId }, { moderators: userId }] });
+
+/** Whether the user moderates this (loaded) community, or is a site admin. */
+export const runsCommunity = (user, community) => user.isAdmin || [community.owner, ...community.moderators].some((id) => same(id, user._id));
+
+/** Owners and site admins may manage content; college admins and community moderators too when it is posted there. */
+export async function assertCanManage(user, ownerId, collegeId, communityId) {
   if (same(user._id, ownerId) || (await isModerator(user, collegeId))) return;
+  if (communityId && (await Community.exists({ _id: communityId, ...communitiesRunBy(user._id) }))) return;
   throw new ApiError(403, "You don't have permission to do this");
 }

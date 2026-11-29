@@ -1,6 +1,7 @@
 import Answer from '../models/Answer.js';
 import Application from '../models/Application.js';
 import Comment from '../models/Comment.js';
+import Community from '../models/Community.js';
 import Critique from '../models/Critique.js';
 import Event from '../models/Event.js';
 import Firm from '../models/Firm.js';
@@ -29,6 +30,7 @@ export const CONTENT = {
   job: [Job, 'title company postedBy', 'postedBy'],
   event: [Event, 'title host', 'host'],
   firm: [Firm, 'name slug logo owner', 'owner'],
+  community: [Community, 'name slug about owner', 'owner'],
   message: [Message, 'text media gif voice from to', 'from'],
   chat: [GroupMessage, 'text media gif voice college author', 'author'],
   user: [User, CARD, null],
@@ -86,6 +88,10 @@ const REMOVE = {
     if (!firm) return;
     await Job.deleteMany({ firm: id });
     await removeFiles([firm.logo, firm.cover, ...firm.gallery]);
+  },
+  async community(id) {
+    if (!(await Community.findByIdAndDelete(id))) return;
+    for (const { _id } of await Post.find({ community: id }).select('_id').lean()) await REMOVE.post(_id);
   },
   async message(id) {
     const message = await Message.findByIdAndDelete(id);

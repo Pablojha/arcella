@@ -13,10 +13,29 @@ Order (decided 29 November 2026): Phase 1, then communities (Phase 8), then Phas
   - [x] Audit log kept 3 years instead of 1, existing entries kept (S4).
   - [x] `/hq` page: the two-factor prompt, then the ten departments with heads and team size. Hidden from members, who get "not found". Link in More for staff.
   - [x] Tests: an API test (gate, two-factor, grants, offboarding, activity, retention) and a browser test (desktop and phone).
-- [ ] **Phase 8: communities** (moved up)
-- [ ] Phase 2: HQ core (command centre, employees, departments)
-- [ ] Phase 3: workflow engine
-- [ ] Phase 4: platform → HQ
+- [x] **Phase 8a: communities** (moved up)
+  - [x] Create a community with a topic, description and up to 10 rules; join and leave; Discover and Joined lists with topic filters and search.
+  - [x] Members post into it; its posts reach members' My network feeds and show "in <community>".
+  - [x] The owner picks moderators. Moderators edit the description and rules, remove posts and comments, remove members (who can still read but not rejoin, post, comment or like) and let them back. They see insights.
+  - [x] Communities can be reported to Arcella's staff and found in search. Deleting one removes its posts. An owner who deletes their account hands over to a moderator.
+  - [x] Tests: an API test covering each rule, and a browser test (create, join, post, remove a member) with an accessibility scan.
+- [ ] Phase 8b: the other public gaps (connections-only posts, save collections, recommendations, announcements, ranking)
+- [x] **Phase 2: HQ core**
+  - [x] Command centre: 17 figures in five groups. Each shows its window, source and formula; retention and DAU/MAU wait for enough history, and availability says no monitor is connected. Never invented.
+  - [x] People: the directory (active, invited, offboarded). Invite an existing account by email; they accept or decline in HQ. Change title, departments with level, manager and permissions. You can only grant what you hold, never on your own record, and never site roles. Offboard with a reason, which ends access and staff role and signs out every device. Recent actions are shown to the person and to managers.
+  - [x] Departments: team with levels, and objectives that heads (or `departments:manage`) edit.
+  - [x] Tests: an API test (figures, invitation, grants, objectives, activity, offboarding, audit) and two browser tests (staff gate; founder journey with an accessibility scan).
+- [x] **Phase 3: workflow engine**
+  - [x] One `Case` model for every kind of work, with types in `config/cases.js`. Each type has a department, statuses, allowed moves and the permission needed to work it. Five types so far: support, moderation, appeal, college verification and firm verification.
+  - [x] Assignment (only to colleagues whose permissions cover the case, who are notified), priority, due time from the type, internal notes, append-only history and the outcome.
+  - [x] Escalation: every 10 minutes, overdue cases become urgent once and the department's heads are told.
+  - [x] Events (`DomainEvent`): a unique key per event, so a retried request is a no-op; failures are retried up to 5 times and never fail the member's request.
+  - [x] Workflows tab: filters by kind, mine, overdue and finished, and a case sheet with the link to the tool where the work is done.
+- [x] **Phase 4: platform → HQ**
+  - [x] Reports (one case per reported item, counting repeat reports), support requests (new → waiting when answered → in progress when the member replies → closed), document verifications (resubmissions follow) and new firms open and move cases on their own. A decision is made once, in the tool that owns it.
+  - [x] Removal notices tell the author why, with an appeal link. Appeals are decided by someone other than the moderator, and the member is told the outcome.
+  - [x] Backfill of work that was waiting before HQ.
+  - [x] Tests: an API test of the whole flow (including idempotency, escalation and backfill) and a browser test (case → move → note → remove in the queue → appeal).
 - [ ] Phase 5: governance and engineering
 - [ ] Phase 6: business operations
 - [ ] Phase 7: analytics

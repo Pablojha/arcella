@@ -18,3 +18,9 @@ export const DEPARTMENTS = [
 export const DEPARTMENT_KEYS = DEPARTMENTS.map(({ key }) => key);
 
 export const LEVELS = ['head', 'lead', 'member', 'intern'];
+
+/** Incidents: SEV-1 is a critical outage, active compromise or data exposure; SEV-4 a minor issue. */
+export const SEVERITIES = ['SEV-1', 'SEV-2', 'SEV-3', 'SEV-4'];
+export const INCIDENT_CATEGORIES = ['infrastructure', 'application', 'security', 'data', 'community', 'privacy', 'business', 'operations'];
+/** The lifecycle, in order. An incident only moves forward, and is reviewed only once its root cause is written down. */
+export const INCIDENT_STAGES = ['detected', 'classified', 'assigned', 'contained', 'recovered', 'resolved', 'reviewed'];

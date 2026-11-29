@@ -73,8 +73,8 @@ export const can = (permission) => async (req, res, next) => {
 };
 
 /** Arcella HQ is for active employees, who must use two-factor sign-in (finding S1 in docs/ARCELLA_SECURITY_AUDIT.md). */
-export const staff = (twoFactor = true) => async (req, res, next) => {
+export async function staff(req, res, next) {
   if (!(await employeeOf(req))) throw new ApiError(403, 'Arcella HQ is only for the Arcella team');
-  if (twoFactor && !req.user.twoFactor?.enabled) throw new ApiError(403, 'Turn on two-factor sign-in in Settings to use Arcella HQ');
+  if (!req.user.twoFactor?.enabled) throw new ApiError(403, 'Turn on two-factor sign-in in Settings to use Arcella HQ');
   next();
-};
+}

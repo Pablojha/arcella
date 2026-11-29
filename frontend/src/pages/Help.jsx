@@ -157,6 +157,25 @@ const TABS = [
   { value: 'requests', label: 'My requests' },
 ];
 
+/** Opened from a removal notice: the member asks someone other than the moderator to look again. */
+function Appeal({ report, onSent }) {
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const submit = async (event) => {
+    event.preventDefault();
+    if (await toast.run(() => api.post('/support/appeals', { report, text }), "Appeal sent. Someone who didn't make the decision will review it.")) onSent();
+  };
+  return (
+    <form onSubmit={submit} className="card mb-4 space-y-3 p-4">
+      <h2 className="font-semibold">Appeal a removal</h2>
+      <Field label="Why should it be looked at again?" hint="A member of the team who didn't remove it decides, and you'll get a notification.">
+        <textarea value={text} onChange={(event) => setText(event.target.value)} required minLength={10} maxLength={2000} rows={4} className="input resize-none" />
+      </Field>
+      <Button type="submit">Send appeal</Button>
+    </form>
+  );
+}
+
 export default function Help() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.some(({ value }) => value === params.get('tab')) ? params.get('tab') : 'faq';
@@ -164,6 +183,7 @@ export default function Help() {
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title="Help" subtitle="Answers, and a direct line to the Arcella team" />
+      {params.get('appeal') && <Appeal report={params.get('appeal')} onSent={() => go('requests')} />}
       <Tabs tabs={TABS} value={tab} onChange={go} className="mb-4" />
       {tab === 'faq' && (
         <div className="space-y-4">

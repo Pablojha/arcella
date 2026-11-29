@@ -23,6 +23,7 @@ const LINKS = {
   job: (content) => `/jobs/${content._id}`,
   event: (content) => `/events/${content._id}`,
   firm: (content) => `/firms/${content.slug}`,
+  community: (content) => `/c/${content.slug}`,
   user: (content) => `/u/${content.username}`,
 };
 
