@@ -48,8 +48,5 @@ Phase 8 can move earlier if the public platform matters more than HQ. Communitie
 
 1. Approve this plan and its order, especially whether Phase 8 (communities) comes before HQ.
 2. Where the work is delivered. A push to `main` deploys to production, so I propose a `hq` branch, merged only when you approve a release.
-3. Paid infrastructure:
-   - An Atlas tier with backups.
-   - A staging Render service and database.
-   - Both cost money and change external services, so they need your yes.
+3. ~~Paid infrastructure~~. The owner decided on free services only (29 November 2026). Backups are a manual `mongodump` to the owner's computer, and testing before a release is the local e2e setup plus CI. There's no staging server.
 4. The force-push of the cleaned git history (security finding S10).
