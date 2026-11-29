@@ -7,6 +7,7 @@ import connectionRoutes from './connections.routes.js';
 import eventRoutes from './events.routes.js';
 import firmRoutes from './firms.routes.js';
 import gifRoutes from './gifs.routes.js';
+import hqRoutes from './hq.routes.js';
 import jobRoutes from './jobs.routes.js';
 import mentorshipRoutes from './mentorship.routes.js';
 import messageRoutes from './messages.routes.js';
@@ -49,5 +50,6 @@ router.use('/reports', reportRoutes);
 router.use('/support', supportRoutes);
 router.use('/admin', adminRoutes);
 router.use('/ai', aiRoutes);
+router.use('/hq/v1', hqRoutes);
 
 export default router;

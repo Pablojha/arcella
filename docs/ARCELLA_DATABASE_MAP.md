@@ -31,13 +31,13 @@ MongoDB (Atlas M0, one database), accessed only through Mongoose models in `back
 2. **No company structure.** Nothing records employees, departments or reporting lines.
 3. **Reports and tickets have no owner.** There's no assignee, priority or SLA, and no appeal attached to a decision.
 
-## Proposed new collections (HQ only; each references the canonical models)
+## New collections for HQ (✅ = built; each references the canonical models)
 
 | Model | Purpose | Notes |
 |---|---|---|
-| `DailyActive` | `{ user, day }`, unique; written at most once a day per member by the `auth` middleware | DAU, MAU, retention and activation. Kept 400 days (TTL). |
-| `Department` | The ten departments: `key`, `name`, `head → User`, `responsibilities`, `objectives[]` (title, metric, target, due) | Seeded once; no member data. |
-| `Employee` | `user → User` (unique), `title`, `departments[]` with a level each (head, lead, member, intern), `manager → Employee`, `status` (invited, active, offboarded), dates | Linked to the canonical User; private HR fields are never added to User. |
+| `DailyActive` ✅ | `{ user, day }`, unique; written at most once a day per member by the `auth` middleware | DAU, MAU, retention and activation. Kept 400 days (TTL). |
+| `Department` | Only if departments need editable fields (objectives in Phase 2) | The ten departments are defined in `config/hq.js`; heads are employees with level `head`. |
+| `Employee` ✅ | `user → User` (unique), `title`, `departments[]` with a level each (head, lead, member, intern), `manager → Employee`, `permissions[]`, `status` (invited, active, offboarded), dates | Linked to the canonical User; private HR fields are never added to User. |
 | `Case` | The workflow engine: `type`, `department`, `title`, `status`, `priority`, `owner`, `assignee`, `due`, `subject` (type and id of any canonical record), `fields` (validated per type), `notes[]` (internal), `history[]` (append-only), `resolution` | One collection serves support, moderation, appeals, verification, CRM, feature requests, onboarding and the rest; see the plan. |
 | `Approval` | `action`, `payload`, `requestedBy`, `decidedBy` (must differ), `status`, `reason`, `expiresAt` | Two-person rule for high-risk actions. |
 | `Incident` | `code` (INC-n), `severity`, `category`, `services[]`, `commander`, `owner`, `status` (lifecycle), `timeline[]` (append-only), `rootCause`, `actions[]` | Never deleted; edits are added to the timeline. |

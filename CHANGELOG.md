@@ -1,5 +1,14 @@
 # Changelog
 
+## November 2026: Arcella HQ foundation (on the `hq` branch, not released yet)
+
+- **Arcella HQ** at `/hq`, the company's own workspace, linked from More for staff. Members who aren't on the team get "not found".
+- **Employee records** linked to each team member's one account, with their title, departments and level. Existing staff get one on first use, with exactly the access they have today.
+- **Two-factor sign-in is required for HQ.** Permissions granted in HQ count only while it's on, and end at once when someone is offboarded.
+- **Daily activity** is counted, once per member per day, so the coming dashboard can show real daily and monthly active members.
+- The audit log is kept for three years instead of one.
+- Plan and audit: `docs/ARCELLA_*.md`.
+
 ## November 2026: code cleanup
 
 - One `toast.run(action, successMessage)` replaces 31 hand-written try/catch/toast blocks and local `run` helpers across the app.

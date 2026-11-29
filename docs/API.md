@@ -209,6 +209,8 @@ Connect to the API origin with `auth: { token }`. Each socket joins its member's
 | PATCH | `/api/admin/firms/:id` | staff · `firms:moderate` | set the `verified` badge |
 | DELETE | `/api/admin/firms/:id` | staff · `firms:moderate` | remove with a `reason`, which the owner is told |
 | GET | `/api/admin/audit` | staff · `audit:read` | the audit log (`action` prefix, `actor`, `target`) |
+| GET | `/api/hq/v1/me` | employee | the member's employee record, their `permissions`, and whether `twoFactor` is on |
+| GET | `/api/hq/v1/departments` | employee with two-factor | the ten departments with responsibilities, heads and team `size` |
 
 ## Roles
 
@@ -220,5 +222,7 @@ Site staff roles, each with every permission of the roles before it (`backend/sr
 | `moderator` | `reports:resolve`, `users:suspend`, `jobs:moderate` |
 | `admin` | `users:verify`, `users:ban`, `colleges:manage`, `firms:moderate`, `audit:read` (and `isAdmin`, which ownership checks across the API use) |
 | `super_admin` | `roles:manage`. Addresses in `ADMIN_EMAIL` are always super admins. |
+
+**Arcella HQ** (`/api/hq/v1`) is for members with an active employee record (`Employee`). Staff with a site role get one the first time they need it. Everything except `/me` also needs two-factor sign-in. Permissions granted to an employee in HQ count, on top of their role's, only while two-factor sign-in is on.
 
 Hiring isn't a site role: a job's poster and its firm's owner and admins manage that job's applicants. The signed-in member's `permissions` come with `/api/auth/me`.

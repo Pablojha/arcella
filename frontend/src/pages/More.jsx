@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Bell, BookOpen, Bookmark, Building, CalendarDays, ChevronRight, Clapperboard, Compass, HandHeart, LifeBuoy, LogOut, MessageCircleQuestionMark, Settings, ShieldCheck, Shield } from 'lucide-react';
+import { Bell, BookOpen, Bookmark, Building, Building2, CalendarDays, ChevronRight, Clapperboard, Compass, HandHeart, LifeBuoy, LogOut, MessageCircleQuestionMark, Settings, ShieldCheck, Shield } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import SiteFooter from '../components/layout/SiteFooter';
 import Avatar from '../components/ui/Avatar';
@@ -34,7 +34,7 @@ export default function More() {
   const modules = [
     ...MODULES,
     ...(user.moderates?.length ? [{ to: '/college?tab=review', label: 'Review requests', text: 'College verifications', icon: ShieldCheck }] : []),
-    ...(can(user, 'admin:access') ? [{ to: '/admin', label: 'Admin', text: 'Site management', icon: Shield }] : []),
+    ...(can(user, 'admin:access') ? [{ to: '/admin', label: 'Admin', text: 'Site management', icon: Shield }, { to: '/hq', label: 'Arcella HQ', text: 'The company workspace', icon: Building2 }] : []),
   ];
 
   return (

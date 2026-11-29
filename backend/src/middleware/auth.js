@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import Device from '../models/Device.js';
 import User from '../models/User.js';
 import { env } from '../config/env.js';
-import { hasPermission } from '../config/permissions.js';
+import { employeeOf, markActive, permissionsOf } from '../services/staff.js';
 import { ApiError } from '../utils/errors.js';
 
 const ALGORITHM = 'HS256';
@@ -49,6 +49,7 @@ export async function userFromToken(token) {
   if (payload.sid ? !device : user.signedOutAt && issued < user.signedOutAt.getTime()) throw new ApiError(401, 'This device was signed out, please log in again');
   if (device && Date.now() - device.lastSeenAt > TOUCH_MS) Device.updateOne({ _id: device._id }, { lastSeenAt: new Date() }).catch(() => {});
   user.$locals.device = payload.sid;
+  markActive(user._id);
   return user;
 }
 
@@ -65,8 +66,15 @@ const authenticate = (required) => async (req, res, next) => {
 export const auth = authenticate(true);
 export const optionalAuth = authenticate(false);
 
-/** Lets the request through only if the member's staff role grants `permission` (see config/permissions.js). */
-export const can = (permission) => (req, res, next) => {
-  if (!hasPermission(req.user, permission)) throw new ApiError(403, "Your role doesn't allow this");
+/** Lets the request through only if the member's site role or HQ grants include `permission` (see services/staff.js). */
+export const can = (permission) => async (req, res, next) => {
+  if (!permissionsOf(req.user, await employeeOf(req)).includes(permission)) throw new ApiError(403, "Your role doesn't allow this");
+  next();
+};
+
+/** Arcella HQ is for active employees, who must use two-factor sign-in (finding S1 in docs/ARCELLA_SECURITY_AUDIT.md). */
+export const staff = (twoFactor = true) => async (req, res, next) => {
+  if (!(await employeeOf(req))) throw new ApiError(403, 'Arcella HQ is only for the Arcella team');
+  if (twoFactor && !req.user.twoFactor?.enabled) throw new ApiError(403, 'Turn on two-factor sign-in in Settings to use Arcella HQ');
   next();
 };

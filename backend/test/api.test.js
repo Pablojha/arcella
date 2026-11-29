@@ -1055,6 +1055,50 @@ test('the AI assistant writes, reviews resumes and matches jobs through Claude, 
   await call('POST', '/ai/job-match/not-an-id', { token: quinn.token, status: 400 });
 });
 
+test('lets only the Arcella team into HQ, with two-factor sign-in, and counts each member active once a day', async () => {
+  const { _codeAt } = await import('../src/services/totp.js');
+  const { default: Employee } = await import('../src/models/Employee.js');
+  const { admin } = people;
+  const hana = await join('hana', 'Hana Iyer', 'student');
+  await call('GET', '/hq/v1/me', { token: hana.token, status: 403 });
+
+  // The founder (a verified ADMIN_EMAIL) gets an employee record on first visit, but HQ itself needs two-factor sign-in.
+  const me = await call('GET', '/hq/v1/me', { token: admin.token });
+  assert.equal(me.employee.title, 'Founder');
+  assert.deepEqual(me.employee.departments, [{ department: 'executive', level: 'head' }]);
+  assert.equal(me.twoFactor, false);
+  const refused = await call('GET', '/hq/v1/departments', { token: admin.token, status: 403 });
+  assert.match(refused.message, /two-factor/);
+  const { secret } = await call('POST', '/auth/2fa/setup', { token: admin.token });
+  await call('POST', '/auth/2fa/enable', { token: admin.token, body: { code: _codeAt(secret, Math.floor(Date.now() / 30_000)) } });
+  const { items } = await call('GET', '/hq/v1/departments', { token: admin.token });
+  assert.equal(items.length, 10);
+  const executive = items.find((department) => department.key === 'executive');
+  assert.deepEqual([executive.size, executive.heads[0].username, executive.heads[0].title], [1, admin.user.username, 'Founder']);
+
+  // Permissions granted in HQ count only once the employee uses two-factor sign-in.
+  await Employee.create({ user: hana.user._id, title: 'Trust and Safety analyst', departments: [{ department: 'trust' }], permissions: ['admin:access', 'reports:read'], status: 'active' });
+  await call('GET', '/admin/reports', { token: hana.token, status: 403 });
+  await call('GET', '/hq/v1/departments', { token: hana.token, status: 403 });
+  const setup = await call('POST', '/auth/2fa/setup', { token: hana.token });
+  await call('POST', '/auth/2fa/enable', { token: hana.token, body: { code: _codeAt(setup.secret, Math.floor(Date.now() / 30_000)) } });
+  await call('GET', '/admin/reports', { token: hana.token });
+  await call('GET', '/admin/users', { token: hana.token, status: 403 });
+  assert.deepEqual((await call('GET', '/hq/v1/me', { token: hana.token })).permissions, ['admin:access', 'reports:read']);
+  await Employee.updateOne({ user: hana.user._id }, { status: 'offboarded' });
+  await call('GET', '/admin/reports', { token: hana.token, status: 403 });
+
+  // Every request marks the member active, but only one row a day is kept.
+  const today = new Date().toISOString().slice(0, 10);
+  await pause(50);
+  const actives = mongoose.connection.collection('dailyactives');
+  assert.equal(await actives.countDocuments({ user: new mongoose.Types.ObjectId(hana.user._id), day: today }), 1);
+  assert.ok((await actives.countDocuments({ day: today })) >= 5);
+
+  const ttl = (await mongoose.connection.collection('auditlogs').indexes()).find((index) => index.key.createdAt);
+  assert.equal(ttl.expireAfterSeconds, 3 * 365 * 24 * 60 * 60);
+});
+
 test('searches people, projects, jobs, firms and questions in one go', async () => {
   const result = await call('GET', '/search?q=bilal', { token: people.asha.token });
   assert.equal(result.people[0].name, 'Bilal Khan');

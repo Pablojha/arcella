@@ -16,6 +16,7 @@ import Landing from './pages/Landing';
 const page = (load) => Object.assign(lazy(load), { preload: load });
 
 const Admin = page(() => import('./pages/Admin'));
+const HQ = page(() => import('./pages/HQ'));
 const Auth = page(() => import('./pages/Auth'));
 const College = page(() => import('./pages/College'));
 const EventDetail = page(() => import('./pages/EventDetail'));
@@ -100,6 +101,7 @@ const PROTECTED = [
   ['help', Help],
   ['more', More],
   ['admin', Admin],
+  ['hq', HQ],
 ];
 
 export default function App() {
