@@ -11,7 +11,8 @@ const PRODUCTION_API = 'arcella-api-pablojha.onrender.com';
  */
 function previewHeaders() {
   const { headers } = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8'));
-  const api = new URL(process.env.VITE_API_URL || 'http://localhost:5000');
+  // A relative address ("/", the site's own /api as in production) previews against the local API.
+  const api = new URL(process.env.VITE_API_URL || '/', 'http://localhost:5000');
   const local = (value) =>
     value
       .replaceAll(`https://${PRODUCTION_API}`, api.origin)
