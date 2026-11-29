@@ -265,6 +265,10 @@ Get a 60-second ticket from `GET /api/auth/socket-ticket`, then connect to the A
 | GET | `/api/hq/v1/flags` · PUT `/:key` | HQ · `system:read` / `flags:manage` | switches (`signups_paused` needs approval; `communities_paused`) |
 | GET · POST | `/api/hq/v1/announcements` | HQ · `announcements:send` | list; send one to every member (`title`, `body`, `link` inside Arcella, `until`): a banner and a notification each |
 | POST | `/api/hq/v1/announcements/:id/end` | HQ · `announcements:send` | end it now |
+| GET | `/api/hq/v1/finance` | HQ · `finance:manage` | money for `?from=&to=` (India dates; none means all time). Returns, in paise:<br>• income, paid expenses and net;<br>• per month, or per financial year beyond 24 months;<br>• income by source and the top 8 payers;<br>• all-time income. |
+| GET | `/api/hq/v1/finance/options` | HQ · `finance:manage` | the income sources and payment methods |
+| GET · POST | `/api/hq/v1/finance/income` | HQ · `finance:manage` | list (`?source=`), voided entries included and marked; record income (`amount` in rupees with up to 2 decimals, `source`, `payer`, `receivedOn`, `method`, `reference`, `note`), audited |
+| POST | `/api/hq/v1/finance/income/:id/void` | HQ · `finance:manage` | void a mistaken entry with a `reason`: it stays listed and leaves the totals; audited, never deleted |
 | POST | `/api/hq/v1/employees/:id/offboard` | HQ · `employees:manage` | with a `reason`: ends HQ access and grants, removes any site role below yours, signs out every device |
 
 ## Roles

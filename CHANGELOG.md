@@ -1,5 +1,13 @@
 # Changelog
 
+## November 2026: Money in HQ
+
+- **HQ → Money** (finance staff and the owner): how much income came in, from where and from whom, for this or last financial year (April to March), the last 12 months, or all time.
+  - A chart of money in and out per month, with paid expenses from Workflows beside the income. It has a table view and readable tooltips.
+  - Income by source (partnerships, sponsorships, job listings, advertising, events and more) and the top payers.
+  - Record income as it arrives. A mistake is voided with a reason rather than deleted, so the record stays complete, and both steps are in the audit log.
+- The Finance department's page now shows income received in the last 30 days.
+
 ## November 2026: the auth service
 
 - **Sessions in HttpOnly cookies** with CSRF protection, instead of `localStorage` (released 29 November). Real-time connections use short tickets.

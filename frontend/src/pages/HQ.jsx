@@ -6,6 +6,7 @@ import Cases from '../components/hq/Cases';
 import Departments from '../components/hq/Departments';
 import Engineering from '../components/hq/Engineering';
 import Incidents from '../components/hq/Incidents';
+import Money from '../components/hq/Money';
 import Overview from '../components/hq/Overview';
 import People from '../components/hq/People';
 import Button from '../components/ui/Button';
@@ -22,6 +23,7 @@ import NotFound from './NotFound';
 /** Each tab with the permission it needs, if any; the API checks the same on every request behind it. */
 const TABS = [
   { value: 'overview', label: 'Command centre', permission: 'analytics:read', Panel: Overview },
+  { value: 'money', label: 'Money', permission: 'finance:manage', Panel: Money },
   { value: 'cases', label: 'Workflows', Panel: Cases },
   { value: 'people', label: 'People', Panel: People },
   { value: 'departments', label: 'Departments', Panel: Departments },

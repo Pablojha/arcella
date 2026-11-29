@@ -1438,6 +1438,72 @@ test('runs partnerships, releases and expenses as cases with checked details, an
   assert.equal((await call('GET', '/hq/v1/overview', { token: admin.token })).metrics.some((metric) => metric.key === 'supportFirstResponse'), false);
 });
 
+test('records income in HQ and totals it beside paid expenses, by month, source and payer, keeping corrections on record', async () => {
+  const { admin, omar } = people;
+  const { default: AuditLog } = await import('../src/models/AuditLog.js');
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const weekAgo = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+  const entry = (fields) => ({ source: 'sponsorships', payer: 'Studio Nine', receivedOn: today, method: 'upi', ...fields });
+  const record = (body, status) => call('POST', '/hq/v1/finance/income', { token: admin.token, body, ...(status && { status }) });
+
+  // Only finance staff see or record money; others in HQ are refused.
+  await call('GET', '/hq/v1/finance', { token: omar.token, status: 403 });
+  await call('POST', '/hq/v1/finance/income', { token: omar.token, body: entry({ amount: 100 }), status: 403 });
+
+  // Amounts are checked: more than zero, whole paise, not in the future, a known source.
+  assert.equal((await record(entry({ amount: 0 }), 400)).message, 'Amount must be more than 0');
+  assert.equal((await record(entry({ amount: 2_000_000_000 }), 400)).message, 'Amount must be at most 1000000000');
+  assert.equal((await record(entry({ amount: 10.555 }), 400)).message, 'Use at most two decimal places');
+  assert.equal((await record(entry({ amount: 500, receivedOn: '2999-01-01' }), 400)).message, "The date received can't be in the future");
+  await record(entry({ amount: 500, source: 'lottery' }), 400);
+  await record(entry({ amount: 500, receivedOn: '2026-13-40' }), 400);
+
+  // Stored in paise, so totals are exact.
+  const first = await record(entry({ amount: 25000.5, method: 'bank_transfer', reference: 'INV-001' }));
+  assert.deepEqual([first.amount, first.sourceLabel, first.methodLabel, first.receivedOn, first.recordedBy.name], [2500050, 'Sponsorships', 'Bank transfer', today, admin.user.name]);
+  await record(entry({ amount: 12000, source: 'partnerships', payer: 'CEPT University' }));
+  await record(entry({ amount: 4999.5, payer: 'studio nine' }));
+  const mistake = await record(entry({ amount: 99999, source: 'advertising', payer: 'Typo Co', method: 'cash' }));
+
+  // A mistake is voided with a reason, never deleted: it stays listed, marked, and leaves the totals.
+  await call('POST', `/hq/v1/finance/income/${mistake._id}/void`, { token: admin.token, body: { reason: 'x' }, status: 400 });
+  const voided = await call('POST', `/hq/v1/finance/income/${mistake._id}/void`, { token: admin.token, body: { reason: 'Entered twice by mistake' } });
+  assert.deepEqual([voided.voided.reason, voided.voided.by.name], ['Entered twice by mistake', admin.user.name]);
+  await call('POST', `/hq/v1/finance/income/${mistake._id}/void`, { token: admin.token, body: { reason: 'Once more' }, status: 409 });
+  assert.ok(await AuditLog.exists({ action: 'income.record', target: first._id }));
+  assert.ok(await AuditLog.exists({ action: 'income.void', target: mistake._id }));
+
+  const listed = await call('GET', '/hq/v1/finance/income', { token: admin.token });
+  assert.equal(listed.items.length, 4);
+  assert.equal(listed.items.find((item) => item._id === mistake._id).voided.reason, 'Entered twice by mistake');
+  assert.equal((await call('GET', '/hq/v1/finance/income?source=sponsorships', { token: admin.token })).items.length, 2);
+
+  // The week: ₹42,000 in from three entries, the ₹1,200 expense paid earlier out, by source and by payer.
+  const week = await call('GET', `/hq/v1/finance?from=${weekAgo}&to=${today}`, { token: admin.token });
+  assert.deepEqual(week.totals, { income: 4200000, expenses: 120000, net: 4080000, entries: 3, expenseEntries: 1 });
+  assert.equal(week.granularity, 'month');
+  assert.equal(week.periods.reduce((sum, period) => sum + period.income, 0), 4200000);
+  assert.equal(week.periods.reduce((sum, period) => sum + period.expenses, 0), 120000);
+  assert.deepEqual(week.sources.map(({ key, amount, entries }) => [key, amount, entries]), [['sponsorships', 3000000, 2], ['partnerships', 1200000, 1]]);
+  assert.equal(week.sources[0].label, 'Sponsorships');
+  assert.ok(Math.abs(week.sources[0].share - 3000000 / 4200000) < 1e-9);
+  // One payer however its name was capitalised.
+  assert.deepEqual(week.payers.map(({ name, amount, entries }) => [name, amount, entries]), [['studio nine', 3000000, 2], ['CEPT University', 1200000, 1]]);
+  await call('GET', `/hq/v1/finance?from=${today}&to=${weekAgo}`, { token: admin.token, status: 400 });
+
+  // All time spans years once older income is recorded, so it groups by India's financial years (April to March).
+  await record(entry({ amount: 1000, source: 'grants', payer: 'Design Trust', receivedOn: '2023-05-10', method: 'bank_transfer' }));
+  const all = await call('GET', '/hq/v1/finance', { token: admin.token });
+  assert.deepEqual([all.from, all.to, all.granularity], ['2023-05-10', today, 'year']);
+  assert.deepEqual([all.periods[0].label, all.periods[0].income], ['FY 2023–24', 100000]);
+  assert.equal(all.allTime.income, 4300000);
+  assert.equal(all.totals.income, 4300000);
+
+  // The finance department's page counts the last 30 days' income, in rupees.
+  const finance = await call('GET', '/hq/v1/departments/finance', { token: admin.token });
+  assert.equal(finance.metrics.find((metric) => metric.key === 'income30').value, 42000);
+});
+
 test('keeps connections-only posts and profiles to connections, ranks a Top feed, and takes recommendations, collections and announcements', async () => {
   const { admin } = people;
   const [nia, pia, otto] = await Promise.all([join('niamh', 'Nia Shah', 'professional'), join('piali', 'Pia Das', 'student'), join('ottoman', 'Otto Lal', 'student')]);

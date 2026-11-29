@@ -45,6 +45,7 @@ MongoDB (Atlas M0, one database), accessed only through Mongoose models in `back
 | `Recommendation` ✅ | `author`, `recipient`, `relationship`, `text`, `status` (pending, shown, hidden); one per author and recipient | Shown on profiles once approved. |
 | `Collection` ✅ | `user`, `name`, `posts[]` | Private groups of saved posts. |
 | `Announcement` ✅ | `title`, `body`, `link`, `until`, `author` | The Home banner; each send also notifies every member. |
+| `Income` ✅ | `amount` (paise, a whole number), `source` (`config/finance.js`), `payer`, `receivedOn` (India date), `method`, `reference`, `note`, `recordedBy`, `voided { at, by, reason }` | HQ → Money. Never edited or deleted: a mistake is voided with a reason and recorded again, both audited. Paid expenses come from `Case` (type `expense`, status `paid`). |
 | `FeatureFlag` ✅ | `key`, `enabled`, `audience` (staff, percentage), `updatedBy` | |
 | `DomainEvent` ✅ | Outbox: `type`, `subject`, `key` (unique, for idempotency), `status`, `attempts`, `error` | Feeds HQ queues from platform actions. |
 

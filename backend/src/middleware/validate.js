@@ -13,9 +13,11 @@ function describe(issue, input) {
   const unit = issue.origin === 'string' ? ' characters' : issue.origin === 'array' ? ' items' : '';
   switch (issue.code) {
     case 'too_small':
-      return issue.origin === 'string' && issue.minimum <= 1 ? `${name} is required` : `${name} must be at least ${issue.minimum}${unit}`;
+      if (issue.origin === 'string' && issue.minimum <= 1) return `${name} is required`;
+      // An exclusive limit, such as an amount that must be above zero, is "more than", not "at least".
+      return issue.inclusive === false ? `${name} must be more than ${issue.minimum}${unit}` : `${name} must be at least ${issue.minimum}${unit}`;
     case 'too_big':
-      return `${name} must be at most ${issue.maximum}${unit}`;
+      return issue.inclusive === false ? `${name} must be less than ${issue.maximum}${unit}` : `${name} must be at most ${issue.maximum}${unit}`;
     case 'invalid_type':
       return valueAt(input, issue.path) === undefined ? `${name} is required` : `${name} is invalid`;
     case 'invalid_format':

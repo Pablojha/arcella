@@ -5,6 +5,7 @@ import DailyActive from '../models/DailyActive.js';
 import Approval from '../models/Approval.js';
 import Firm from '../models/Firm.js';
 import Incident from '../models/Incident.js';
+import Income from '../models/Income.js';
 import Job, { openRoles } from '../models/Job.js';
 import Post from '../models/Post.js';
 import Report from '../models/Report.js';
@@ -137,6 +138,7 @@ METRICS.push(
   { key: 'changeFailure', group: 'engineering', label: 'Change failure rate', unit: '%', window: 'Releases finished in the last 90 days', source: 'cases (release)', formula: 'Share of shipped or rolled-back releases that were rolled back', value: () => shareOf({ ...closed('release', 90), status: { $in: ['shipped', 'rolled_back'] } }, { status: 'rolled_back' }, 'No releases finished in the window') },
   { key: 'featuresReleased90', group: 'product', label: 'Features released', window: 'Last 90 days', source: 'cases (feature request)', formula: 'Feature requests that reached released', value: () => Case.countDocuments({ ...closed('feature_request', 90), status: 'released' }) },
   { key: 'featuresOpen', group: 'product', label: 'Requests in the backlog', window: 'Now', source: 'cases (feature request)', formula: 'Feature requests not yet released or declined', value: () => Case.countDocuments({ type: 'feature_request', closedAt: null }) },
+  { key: 'income30', group: 'finance', label: 'Income received', unit: ' ₹', window: 'Last 30 days', source: 'incomes', formula: 'Sum of income recorded as received in the window (HQ → Money), voided entries left out', value: async () => ((await Income.aggregate([{ $match: { voided: null, receivedOn: { $gte: since(30) } } }, { $group: { _id: null, total: { $sum: '$amount' } } }]))[0]?.total ?? 0) / 100 },
   { key: 'expensesPaid30', group: 'finance', label: 'Expenses paid', unit: ' ₹', window: 'Last 30 days', source: 'cases (expense)', formula: 'Sum of expenses marked paid in the window, as entered', value: () => sumOf({ ...closed('expense', 30), status: 'paid' }, 'fields.amount') },
   { key: 'expensesAwaiting', group: 'finance', label: 'Approved, not yet paid', unit: ' ₹', window: 'Now', source: 'cases (expense)', formula: 'Sum of approved expenses waiting for payment', value: () => sumOf({ type: 'expense', status: 'approved' }, 'fields.amount') },
   { key: 'risksHigh', group: 'finance', label: 'High-impact risks open', window: 'Now', source: 'cases (risk)', formula: 'Open risks rated high impact', urgent: true, value: () => Case.countDocuments({ type: 'risk', closedAt: null, 'fields.impact': 'high' }) },
@@ -153,7 +155,7 @@ export const DEPARTMENT_METRICS = {
   partnerships: ['pipeline', 'leadsSigned90', 'firmsVerified', 'collegesVerified'],
   support: ['supportOpen', 'supportFirstResponse', 'supportResolution'],
   careers: ['jobsOpen', 'applications30', 'offerRate'],
-  finance: ['expensesPaid30', 'expensesAwaiting', 'risksHigh'],
+  finance: ['income30', 'expensesPaid30', 'expensesAwaiting', 'risksHigh'],
 };
 
 /** The command centre's company-wide figures. */

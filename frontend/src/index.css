@@ -16,6 +16,10 @@
   --on-alert: #ffffff;
   --grid: rgb(26 25 24 / 0.045);
   --grid-major: rgb(26 25 24 / 0.07);
+  /* Chart series, checked for colour-blind separation and contrast on --card (components/hq/MoneyChart.jsx) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --axis: #cfc8bb;
   color-scheme: light;
 }
 
@@ -33,6 +37,9 @@
   --on-alert: #2b0806;
   --grid: rgb(236 235 229 / 0.03);
   --grid-major: rgb(236 235 229 / 0.05);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --axis: #4a4b46;
   color-scheme: dark;
 }
 
