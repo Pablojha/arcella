@@ -1,0 +1,3 @@
+# Local development: codes appear in responses when no mail server is configured.
+arcella:
+  dev-codes: true

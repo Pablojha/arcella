@@ -1,0 +1,3 @@
+# Production: codes are only ever emailed, and the service refuses to start without its secrets (see StartupChecks).
+arcella:
+  dev-codes: false
