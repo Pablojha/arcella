@@ -27,7 +27,8 @@ const resetSchema = z.object({ email, code, password });
 const changeSchema = z.object({ current: z.string().max(100).optional(), password });
 // An authenticator code (6 digits) or a recovery code (xxxx-xxxx).
 const secondFactor = z.string().trim().regex(/^(\d{6}|[0-9a-f]{4}-[0-9a-f]{4})$/i, 'Enter the 6-digit code from your app, or a recovery code');
-const twoFactorLoginSchema = z.object({ ticket: z.string().min(1).max(1000), code: secondFactor });
+// Sealed tickets are longer than the token inside them.
+const twoFactorLoginSchema = z.object({ ticket: z.string().min(1).max(2000), code: secondFactor });
 const enableSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from your app') });
 const disableSchema = z.object({ password: z.string().min(1).max(100), code: secondFactor });
 const googleSchema = z.object({ intent: z.enum(['login', 'signup', 'link']), terms: z.enum(['0', '1']).optional(), next: z.string().max(200).optional() });

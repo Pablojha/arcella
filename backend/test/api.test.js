@@ -1622,6 +1622,19 @@ test('keeps sessions in HttpOnly cookies, refuses changes without the CSRF heade
   assert.match(cookie, /SameSite=Lax/i);
   const session = cookie.split(';')[0];
 
+  // The cookie is sealed: it shows no member or device ids, and a changed one is refused.
+  const { default: jwt } = await import('jsonwebtoken');
+  const sealed = decodeURIComponent(session.slice('arcella_at='.length));
+  assert.match(sealed, /^s1\.[A-Za-z0-9_-]+$/);
+  assert.equal(jwt.decode(sealed), null);
+  assert.equal(Buffer.from(sealed.slice(3), 'base64url').toString('latin1').includes(String(ivy.user._id)), false);
+  const changed = `arcella_at=${sealed.slice(0, -3)}${sealed.endsWith('AAA') ? 'BBB' : 'AAA'}`;
+  assert.equal((await fetch(`${base}/auth/me`, { headers: { Cookie: changed } })).status, 401);
+  // So is the real-time ticket.
+  const socketTicket = (await call('GET', '/auth/socket-ticket', { token: session })).ticket;
+  assert.match(socketTicket, /^s1\./);
+  assert.equal(jwt.decode(socketTicket), null);
+
   // Changes need the CSRF header matching the cookie; reads don't.
   await call('GET', '/auth/me', { token: session });
   const post = (headers) => fetch(`${base}/posts`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ text: 'Forged' }) });

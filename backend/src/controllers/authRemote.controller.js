@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import { env } from '../config/env.js';
 import { authService } from '../services/authService.js';
 import { disconnectDevices } from '../services/realtime.js';
+import { seal, unseal } from '../services/sealed.js';
 import { newDeviceNotice } from '../services/security.js';
 import { sendSession } from '../services/signin.js';
 import { COOKIES, clearSession, clientOf, cookiesOf, setSession } from '../services/session.js';
@@ -21,7 +22,8 @@ const site = () => env.clientUrls[0];
 /** A sign-in step's answer: a session (cookies), or the code or two-factor step the app shows next. */
 async function answer(req, res, result, status = 200) {
   if (result.session) return sendSession(req, res, result.session, status);
-  res.status(status).json(result);
+  // The two-factor ticket goes to the browser sealed, so it shows no ids (services/sealed.js).
+  res.status(status).json(result.ticket ? { ...result, ticket: seal(result.ticket) } : result);
 }
 
 export async function register(req, res) {
@@ -34,7 +36,7 @@ export async function login(req, res) {
   await answer(req, res, await authService.post('/login', { identifier: identifier ?? email, password, client: client(req) }, req));
 }
 
-export const twoFactorLogin = async (req, res) => answer(req, res, await authService.post('/2fa/login', { ...req.body, client: client(req) }, req));
+export const twoFactorLogin = async (req, res) => answer(req, res, await authService.post('/2fa/login', { ...req.body, ticket: unseal(req.body.ticket) ?? '', client: client(req) }, req));
 
 export const verifyEmail = async (req, res) => answer(req, res, await authService.post('/verify-email', { ...req.body, client: client(req) }, req));
 

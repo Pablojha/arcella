@@ -10,7 +10,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com https://*.giphy.com https://arcella-api-pablojha.onrender.com; media-src 'self' blob: https://res.cloudinary.com https://arcella-api-pablojha.onrender.com; font-src 'self'; connect-src 'self' https://arcella-api-pablojha.onrender.com wss://arcella-api-pablojha.onrender.com; frame-src https://res.cloudinary.com https://arcella-api-pablojha.onrender.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com https://*.giphy.com; media-src 'self' blob: https://res.cloudinary.com; font-src 'self'; connect-src 'self' https://arcella-api-pablojha.onrender.com wss://arcella-api-pablojha.onrender.com; frame-src https://res.cloudinary.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
         },
         { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains" },
         { "key": "X-Content-Type-Options", "value": "nosniff" },

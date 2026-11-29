@@ -3,6 +3,7 @@ import Device from '../models/Device.js';
 import User from '../models/User.js';
 import { env } from '../config/env.js';
 import { verifyAccessToken } from '../services/authService.js';
+import { seal, unseal } from '../services/sealed.js';
 import { COOKIES, cookiesOf } from '../services/session.js';
 import { employeeOf, markActive, permissionsOf } from '../services/staff.js';
 import { ApiError } from '../utils/errors.js';
@@ -13,11 +14,11 @@ const TOUCH_MS = 5 * 60_000;
 /** A session token for one signed-in device (`sid`). */
 export const signToken = (user, device) => jwt.sign({ id: user._id, sid: String(device) }, env.jwtSecret, { algorithm: ALGORITHM, expiresIn: env.jwtExpires });
 
-/** Proof that the password was right, good for 5 minutes and only for the two-factor step. */
-export const signTicket = (user) => jwt.sign({ id: user._id, purpose: 'two_factor' }, env.jwtSecret, { algorithm: ALGORITHM, expiresIn: '5m' });
+/** Proof that the password was right, good for 5 minutes and only for the two-factor step. Sealed: it shows no ids. */
+export const signTicket = (user) => seal(jwt.sign({ id: user._id, purpose: 'two_factor' }, env.jwtSecret, { algorithm: ALGORITHM, expiresIn: '5m' }));
 
 /** A 60-second ticket for opening the real-time connection, which can't carry the HttpOnly cookie to another host. */
-export const signSocketTicket = (user, device) => jwt.sign({ id: user._id, sid: device && String(device), purpose: 'socket' }, env.jwtSecret, { algorithm: ALGORITHM, expiresIn: '60s' });
+export const signSocketTicket = (user, device) => seal(jwt.sign({ id: user._id, sid: device && String(device), purpose: 'socket' }, env.jwtSecret, { algorithm: ALGORITHM, expiresIn: '60s' }));
 
 /**
  * The member and device in a session token: the auth service's RS256 access token when it runs sign-in, else Node's
@@ -39,7 +40,7 @@ async function verifySession(token, purpose) {
 
 export function verifyTicket(ticket) {
   try {
-    const payload = jwt.verify(ticket, env.jwtSecret, { algorithms: [ALGORITHM] });
+    const payload = jwt.verify(unseal(ticket) ?? '', env.jwtSecret, { algorithms: [ALGORITHM] });
     if (payload.purpose === 'two_factor') return payload.id;
   } catch {
     // Expired or forged: answered below.
@@ -55,7 +56,8 @@ export function verifyTicket(ticket) {
 export async function userFromToken(token, purpose) {
   let payload;
   try {
-    payload = await verifySession(token, purpose);
+    // Cookies and tickets arrive sealed (services/sealed.js); a changed one opens to nothing and is refused.
+    payload = await verifySession(unseal(token) ?? '', purpose);
   } catch {
     throw new ApiError(401, 'Your session has expired, please log in again');
   }

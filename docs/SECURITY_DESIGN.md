@@ -27,6 +27,7 @@ This covers sign-in, sessions and the service boundary. Platform-wide controls (
 ## Sessions
 
 - **Access token:** RS256, 10 minutes, audience `arcella-api`, claims limited to the member id and device. Roles aren't in the token; Node reads them from the database on each request.
+- **Sealed in the browser:** Node seals the access token before setting the cookie, and seals the two-factor and real-time tickets before sending them (AES-256-GCM, key derived from `JWT_SECRET`; `services/sealed.js`). The browser therefore holds opaque values that show no ids. A changed value is refused. Plain tokens from before sealing still open, so nobody was signed out by it.
 - **Instant revocation:** each request also checks that the device record exists and the token is newer than the last password change.
 - **Sessions from before the switch:** Node's own device-bound sessions (signed with the API's secret) stay valid until they expire, so turning the service on signs nobody out. Sessions without a device, and tickets, never pass as sessions.
 - **Refresh token:**

@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { seal } from './sealed.js';
 
 /**
  * Session cookies. The browser never sees a token: the access token and refresh token are HttpOnly (JavaScript can't
@@ -22,9 +23,12 @@ export function cookiesOf(req) {
   );
 }
 
-/** Sets the session cookies; without a refresh token (Node's own sign-in) the access cookie lasts the whole session. */
+/**
+ * Sets the session cookies; without a refresh token (Node's own sign-in) the access cookie lasts the whole session.
+ * The access token is sealed (services/sealed.js), so the cookie shows no member or device ids.
+ */
 export function setSession(res, { accessToken, accessExpiresAt, refreshToken, refreshExpiresAt }) {
-  res.cookie(COOKIES.access, accessToken, { ...base, httpOnly: true, expires: new Date(accessExpiresAt) });
+  res.cookie(COOKIES.access, seal(accessToken), { ...base, httpOnly: true, expires: new Date(accessExpiresAt) });
   if (refreshToken) res.cookie(COOKIES.refresh, refreshToken, { ...base, httpOnly: true, sameSite: 'strict', path: REFRESH_PATH, expires: new Date(refreshExpiresAt) });
 }
 
