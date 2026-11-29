@@ -76,7 +76,7 @@ Started 3 November 2026 from tag `v1.0-pre-hardening` (the live version before t
 - [x] Node as the front door: HttpOnly cookies, CSRF, signed internal calls, both sign-in modes
 - [x] Website: cookies, refresh, Google buttons, set a first password, sign out everywhere
 - [x] Tests: Spring, API, and browser in both modes, with a fake Google; CI job for the service
-- [ ] **Before merging:** Vercel `VITE_API_URL` empty and `VITE_SOCKET_URL` set, Render `TRUST_PROXY=2`; check uploads through the rewrite
+- [x] Released with the merge: Vercel `VITE_API_URL=/` and `VITE_SOCKET_URL`, two trusted proxies in production; uploads up to 30 MB reach the API through the rewrite
 - [ ] Host the service on a free plan and choose the host (owner)
 - [ ] Google OAuth client (owner's Google Cloud account)
 - [ ] Android app: Capacitor native cookies before the first build

@@ -38,3 +38,4 @@ A defensive review of the Spring Boot auth service, the Node integration and the
 | Large uploads through the Vercel rewrite are untested | Can only be checked on Vercel itself | A cutover check in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) |
 | The breach check fails open | So an outage of that service never blocks sign-up | The common-password list and length rule still apply |
 | The local test link between Node and the service is plain HTTP | Local only | Production must use HTTPS or a private network (deployment guide) |
+| Requests sent straight to Render, bypassing Vercel, can forge `X-Forwarded-For` and so dodge the per-IP sign-in limit (the API trusts two proxy hops) | Vercel can't add a secret header to forwarded requests on the free plan, and trusting one hop would put every member behind Vercel's few addresses | The per-account lockout (5 in 15 minutes) and the per-account write and code limits don't depend on the address |

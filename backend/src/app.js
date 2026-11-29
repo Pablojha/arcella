@@ -11,9 +11,10 @@ import { UPLOAD_DIR } from './services/storage.js';
 
 const app = express();
 
-// Proxies in front of the API (Render's, plus Vercel's when the site serves /api): their number lets req.ip, and so the
-// rate limits and sign-in history, see the member's real address.
-app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+// Proxies in front of the API: in production, Vercel (the site serves /api) and then Render's; locally, at most one.
+// Their number lets req.ip, and so the rate limits and sign-in history, see the member's real address. TRUST_PROXY
+// overrides it, e.g. 1 if the site ever calls Render directly again.
+app.set('trust proxy', Number(process.env.TRUST_PROXY) || (env.isProd ? 2 : 1));
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 // Credentials (the session cookies) only for Arcella's own sites.
 app.use(cors({ origin: env.clientUrls, credentials: true }));
