@@ -14,10 +14,11 @@ spring:
     name: arcella-auth
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
+  # The same database the Node backend uses: one `users` collection, one identity per person.
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://127.0.0.1:27017/arcella}
   data:
     mongodb:
-      # The same database the Node backend uses: one `users` collection, one identity per person.
-      uri: ${MONGODB_URI:mongodb://127.0.0.1:27017/arcella}
       auto-index-creation: false
   mail:
     host: ${MAIL_HOST:}

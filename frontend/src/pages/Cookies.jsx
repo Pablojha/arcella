@@ -4,7 +4,9 @@ import { usePageMeta } from '../hooks/usePageMeta';
 import { openStorageSettings } from '../lib/consent';
 
 const STORED = [
-  ['arcella_token', 'Essential', 'Keeps you signed in', 'Until you log out, or 30 days'],
+  ['arcella_at', 'Essential (HttpOnly cookie)', 'Keeps you signed in; scripts on the page can’t read it', 'Until you log out, or 30 days'],
+  ['arcella_rt', 'Essential (HttpOnly cookie)', 'Renews your sign-in when the auth service runs it; sent only to /api/auth', 'Until you log out, or 30 days'],
+  ['arcella_csrf', 'Essential (cookie)', 'Proves requests come from Arcella itself (protection against cross-site request forgery)', 'Until you close the browser'],
   ['arcella_user', 'Essential', 'Shows your profile at once while the app loads', 'Until you log out'],
   ['arcella_storage_choice', 'Essential', 'Remembers your answer to the cookie notice', 'Until you clear site data'],
   ['arcella_splash_seen', 'Essential', 'Shows the opening animation once per visit', 'Until you close the tab'],

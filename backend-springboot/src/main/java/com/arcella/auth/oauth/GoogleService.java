@@ -11,12 +11,11 @@ import com.arcella.auth.security.Passwords;
 import com.arcella.auth.security.Tokens;
 import com.arcella.auth.service.Accounts;
 import com.arcella.auth.service.SessionService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.net.URI;
@@ -71,19 +70,17 @@ public class GoogleService {
   private final Passwords passwords;
   private final SessionService sessions;
   private final AuditService audit;
-  private final ObjectMapper json;
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
   private JWKSet keys;
   private Instant keysFetched = Instant.EPOCH;
 
-  public GoogleService(AuthProperties properties, MongoTemplate mongo, Accounts accounts, Passwords passwords, SessionService sessions, AuditService audit, ObjectMapper json) {
+  public GoogleService(AuthProperties properties, MongoTemplate mongo, Accounts accounts, Passwords passwords, SessionService sessions, AuditService audit) {
     this.google = properties.google();
     this.mongo = mongo;
     this.accounts = accounts;
     this.passwords = passwords;
     this.sessions = sessions;
     this.audit = audit;
-    this.json = json;
   }
 
   /** The outcome Node turns into cookies and a redirect: a session, or a confirmed link to an existing account. */
@@ -176,9 +173,9 @@ public class GoogleService {
     try {
       HttpRequest request = HttpRequest.newBuilder(URI.create(google.tokenUri())).timeout(Duration.ofSeconds(10)).header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(form(body))).build();
       HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-      JsonNode token = json.readTree(response.body());
-      if (response.statusCode() != 200 || !token.hasNonNull("id_token")) throw new IllegalStateException("token endpoint answered " + response.statusCode());
-      return token.get("id_token").asText();
+      Object idToken = response.statusCode() == 200 ? JSONObjectUtils.parse(response.body()).get("id_token") : null;
+      if (!(idToken instanceof String text)) throw new IllegalStateException("token endpoint answered " + response.statusCode());
+      return text;
     } catch (Exception error) {
       throw new AuthException(400, "Google didn't confirm the sign-in. Please try again.", "oauth_failed");
     }

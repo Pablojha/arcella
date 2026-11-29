@@ -10,7 +10,7 @@ If you find a vulnerability, email the contact address on the [Privacy Policy](h
 
 **Accounts and sessions**
 - Passwords are hashed with **Argon2id** (19 MiB, 2 passes, 1 lane: OWASP's baseline). Older bcrypt hashes are replaced at the member's next sign-in. Plain passwords are never stored or logged.
-- Sessions are HS256 JWTs (algorithm pinned on both signing and checking), valid for 30 days and sent as Bearer tokens, so no cookies are involved and CSRF doesn't apply. Changing or resetting a password ends every older session and drops the account's push subscriptions.
+- Sessions are **HttpOnly cookies**, so page scripts can never read a token, and every change carries a double-submit **CSRF** token (`X-CSRF-Token`). With Node's own sign-in, the cookie holds an HS256 JWT (algorithm pinned) valid for 30 days. With the auth service (`backend-springboot/`), it holds a 10-minute RS256 token, renewed by a rotating refresh token whose reuse ends the session ([docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md)). Changing or resetting a password ends every older session and drops the account's push subscriptions.
 - **AI assistant:** requests go from the API to the Claude API with a key held only on the server (`ANTHROPIC_API_KEY`); the app never sees it. Without a key the AI routes answer 503 and the app hides AI buttons. Each member gets 20 AI requests an hour. What is sent is the member's own data only (their draft, profile facts, saved resume, and the public job listing), and refusals or errors reach them as plain messages.
 - Each sign-in registers a **device** whose id is in the token, so members can see where they are signed in and sign out one device, all others, or this one (Settings → Security). Logging out ends the session on the server too, and a signed-out device's live connection is closed. Tokens issued before devices existed keep working until the member signs out other devices or changes their password.
 - **Lockout:** after 5 failed sign-ins on an account within 15 minutes (counted since its last success) it refuses sign-in for 15 minutes, on top of the per-IP limit. Attempts are kept for 90 days and members see the last 20.
@@ -28,7 +28,7 @@ If you find a vulnerability, email the contact address on the [Privacy Policy](h
 - Helmet sets security headers, CORS allows only the configured origins, JSON bodies are capped at 1 MB, and production errors never expose internals.
 - Uploads are restricted by type and size and given random names; SVG and HTML are refused.
 - Push subscriptions are accepted only for Google, Mozilla, Apple and Microsoft push services, so the server never posts to an address a member made up (SSRF).
-- Socket.IO connections are authenticated with the same token; typing indicators go only to people the sender may message.
+- Socket.IO connections are authenticated with a 60-second ticket that only opens a socket; typing indicators go only to people the sender may message.
 
 **The website** (headers in `frontend/vercel.json`)
 - **Content-Security-Policy:** scripts only from Arcella's own origin (no inline scripts), connections only to the API, media only from the API, Cloudinary and GIPHY, no plugins, and no framing (`frame-ancestors 'none'`). Inline *styles* are allowed because two libraries (image zoom and an animation mode) inject them; they can't run code.
@@ -84,6 +84,6 @@ CI runs `npm audit --omit=dev --audit-level=high` for the API and the website on
 
 ## Known limitations
 
-- Sessions are stored in `localStorage` rather than httpOnly cookies, because the website and API are on different sites, where browsers block such cookies. The strict CSP is the main defence against script injection.
+- Session cookies need the website and API on one site: the website must call its own `/api`, which Vercel forwards to Render ([docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)). The Android app needs Capacitor's native cookies before its first build ([APP.md](APP.md)).
 - Uploaded photos, videos and voice notes are served from public, unguessable Cloudinary URLs; anyone with a link can open that file.
 - Render's free plan sleeps after 15 idle minutes; a scheduled workflow keeps it awake during Indian daytime.

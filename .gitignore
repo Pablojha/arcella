@@ -1,6 +1,7 @@
 # Dependencies and build output
 node_modules/
 dist/
+dist-e2e/
 coverage/
 
 # Environment files hold secrets: never commit them (the examples are safe)
@@ -17,3 +18,7 @@ e2e/playwright-report/
 Thumbs.db
 .idea/
 .vscode/
+
+# Private keys (the auth service signing key)
+*.pem
+*.key

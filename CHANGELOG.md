@@ -1,6 +1,18 @@
 # Changelog
 
-## November 2026: more for members (on the `hq` branch, not released yet)
+## November 2026: the auth service (on the `auth-service` branch, not released yet)
+
+- **Sessions in HttpOnly cookies** with CSRF protection, instead of `localStorage`. Real-time connections use short tickets.
+- **The auth service** (`backend-springboot/`, Spring Boot 4) can take over sign-in when `AUTH_SERVICE_URL` is set:
+  - 10-minute sessions with rotating refresh tokens, "Sign out everywhere", and a stricter password policy (10+ characters, common and breached passwords refused);
+  - an audit trail of every account event.
+  - Node signs every call to it, and it reads the same accounts, so passwords and two-factor carry over.
+- **Continue with Google** (with the auth service): sign up, sign in, or connect Google to an existing account from Settings → Security. Members who joined with Google can set a password later.
+- Log in with your **username** as well as your email.
+- Fixes found while testing: "Resend code" no longer reveals whether an account exists, and a too-weak new password no longer uses up a reset code.
+- Security: the auth service runs on Spring Boot 4.1.3; the 3.4 line had known critical vulnerabilities ([docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)).
+
+## November 2026: more for members (released 29 November 2026)
 
 - **Connections only:** limit a post, or your whole profile, to your connections.
 - **Top** on Home ranks the last week's posts by likes, comments and reposts, newer ones first, and says how.
@@ -10,39 +22,39 @@
 - **Announcements** from the Arcella team appear on Home until you close them.
 - Fix: notification settings always show your saved choices, even right after the app opens with an older copy of your profile.
 
-## November 2026: business operations and department figures (on the `hq` branch, not released yet)
+## November 2026: business operations and department figures (released 29 November 2026)
 
 - **New case** in HQ Workflows: partnership leads through a pipeline from first contact to signed, feature requests, campaigns, onboarding and offboarding checklists, releases, risks, contracts and expenses, each with its own checked details.
 - Releases and expenses need someone other than whoever opened them to approve.
 - **Department figures** on each department's page, such as first response time, time to decide a report, activation, the partnership pipeline, offer rate, time to recover and expenses, each with how it's counted.
 
-## November 2026: approvals, incidents and engineering (on the `hq` branch, not released yet)
+## November 2026: approvals, incidents and engineering (released 29 November 2026)
 
 - **Approvals:** making someone an admin or super admin, granting the most powerful HQ permissions and pausing sign-ups need a second person who holds that power. Requests expire after a week, and nobody approves their own.
 - **Incidents:** open, classify, assign, contain, recover, resolve and review, with a commander, an owner and a timeline of everything that happened. Serious ones alert the leadership.
 - **Engineering:** live server and database health, background events, and recent deploys and checks from GitHub. Error tracking says plainly that it isn't connected.
 - **Switches:** pause new sign-ups or new communities without a release.
 
-## November 2026: HQ workflows and appeals (on the `hq` branch, not released yet)
+## November 2026: HQ workflows and appeals (released 29 November 2026)
 
 - **Workflows** in HQ: reports, support requests, college document verifications and new firms each open a case in the right department. Cases have an assignee, priority, due time, internal notes and a history that's only ever added to. They follow on their own as the work is done in the existing queues.
 - Overdue cases are escalated to urgent, and the department's heads are told.
 - **Appeals:** when something you posted is removed after a report, you're told why and can appeal once. Someone other than the moderator who removed it decides, and you're told the outcome.
 
-## November 2026: Arcella HQ core (on the `hq` branch, not released yet)
+## November 2026: Arcella HQ core (released 29 November 2026)
 
 - **Command centre** (for admins and people granted it): members, daily and monthly active members, retention, content, reports, documents and support requests waiting, open roles, applications, verified colleges and firms. Every figure says how it's counted, over what window and from where, and figures without a real source say so.
 - **People:** invite members of Arcella to the team by their account's email, then set their title, departments, level, manager and HQ permissions. Offboarding ends their access and signs them out everywhere. Each step is in the audit log.
 - **Departments:** each one's team and objectives, kept by its heads.
 
-## November 2026: communities (on the `hq` branch, not released yet)
+## November 2026: communities (released 29 November 2026)
 
 - **Communities** (More → Communities): topic groups anyone can read and members post in, each with a description and rules. Find them under Discover by topic or name, or in search.
 - Posts in a community show "in <community>" and reach its members' My network feeds.
 - The **owner** picks moderators. **Moderators** keep the rules up to date, remove posts and comments, and remove members, who can still read but can't rejoin, post, comment or like there. Only moderators see the insights: members, posts, and posts and posters this week.
 - Communities can be reported to Arcella's team. If an owner deletes their account, a moderator takes over.
 
-## November 2026: Arcella HQ foundation (on the `hq` branch, not released yet)
+## November 2026: Arcella HQ foundation (released 29 November 2026)
 
 - **Arcella HQ** at `/hq`, the company's own workspace, linked from More for staff. Members who aren't on the team get "not found".
 - **Employee records** linked to each team member's one account, with their title, departments and level. Existing staff get one on first use, with exactly the access they have today.

@@ -1,8 +1,7 @@
 # Tests run against a real MongoDB (a separate database) and a fake Google provider started by GoogleOAuthTest.
 spring:
-  data:
-    mongodb:
-      uri: ${TEST_MONGODB_URI:mongodb://host.docker.internal:27017/arcella_auth_test}
+  mongodb:
+    uri: ${TEST_MONGODB_URI:mongodb://host.docker.internal:27017/arcella_auth_test}
 arcella:
   internal-secret: test-only-internal-secret-0123456789abcdef
   admin-emails: boss@test.arcella

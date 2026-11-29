@@ -26,7 +26,7 @@ class InternalSecurityTest extends AuthTestBase {
   void healthIsOpenAndSaysNothingMore() throws Exception {
     Reply health = unsigned("GET", "/actuator/health");
     assertThat(health.status()).isEqualTo(200);
-    assertThat(health.body().get("status").asText()).isEqualTo("UP");
+    assertThat(health.body().get("status").asString()).isEqualTo("UP");
     assertThat(health.body().has("components")).isFalse(); // no database names, versions or hosts
     assertThat(unsigned("GET", "/actuator/health/readiness").status()).isEqualTo(200);
     assertThat(unsigned("GET", "/actuator/health/liveness").status()).isEqualTo(200);

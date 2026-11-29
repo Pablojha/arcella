@@ -43,15 +43,14 @@ export async function syncPush() {
 }
 
 /**
- * Stops notifications on this device: the server forgets it and it unsubscribes. `session` is the token to send
- * (on sign-out it is already cleared locally); with `signedOut` the session has ended, so only the browser forgets.
+ * Stops notifications on this device: the server forgets it and it unsubscribes. With `signedOut` the session has
+ * already ended, so only the browser forgets.
  */
-export async function disablePush({ signedOut = false, session } = {}) {
+export async function disablePush({ signedOut = false } = {}) {
   if (!supported()) return;
   const subscription = await (await registration())?.pushManager.getSubscription();
   if (!subscription) return;
-  const headers = session ? { Authorization: `Bearer ${session}` } : undefined;
-  if (!signedOut) await api.delete('/push/subscriptions', { data: { endpoint: subscription.endpoint }, headers }).catch(() => {});
+  if (!signedOut) await api.delete('/push/subscriptions', { data: { endpoint: subscription.endpoint } }).catch(() => {});
   await subscription.unsubscribe();
   window.dispatchEvent(new Event(PUSH_CHANGED));
 }

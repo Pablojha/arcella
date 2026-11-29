@@ -1,19 +1,19 @@
 import axios from 'axios';
 
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
+// Empty means the website's own address: in production the API is served at the site's /api (vercel.json), so the
+// session cookies belong to the site itself.
+export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:5000').replace(/\/+$/, '');
+// The real-time connection can't go through that rewrite, so it may have its own address.
+export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || API_URL || window.location.origin;
 
 // Open the connection to the API while the app is still starting.
-document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: API_URL, crossOrigin: 'anonymous' }));
+if (API_URL) document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: API_URL, crossOrigin: 'anonymous' }));
 
-const TOKEN_KEY = 'arcella_token';
 const SLOW_MS = 6000;
 let lastSlowNotice = 0;
-
-export const token = {
-  get: () => localStorage.getItem(TOKEN_KEY),
-  set: (value) => localStorage.setItem(TOKEN_KEY, value),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
-};
+const UNSAFE = new Set(['post', 'put', 'patch', 'delete']);
+// Steps that answer for themselves; a 401 from them is a wrong password or code, not an expired session.
+const NO_REFRESH = /\/auth\/(refresh|login|register|verify-email|resend-code|forgot|reset|2fa\/login|logout)$/;
 
 /** Free hosting sleeps when idle; tell the user (at most once a minute) when a request is slow. */
 function flagSlow() {
@@ -33,23 +33,53 @@ function friendlyMessage(error) {
   return data?.message || 'Something went wrong. Please try again.';
 }
 
-const api = axios.create({ baseURL: `${API_URL}/api`, timeout: 70_000 });
+/**
+ * The API client. The session lives in HttpOnly cookies the browser sends by itself; no token is ever visible to
+ * JavaScript. Requests that change something carry the CSRF header, copied from the readable CSRF cookie.
+ */
+const api = axios.create({ baseURL: `${API_URL}/api`, timeout: 70_000, withCredentials: true });
 
-api.interceptors.request.use((config) => {
-  const value = token.get();
-  if (value) config.headers.Authorization = `Bearer ${value}`;
+const readCsrf = () => document.cookie.split('; ').find((cookie) => cookie.startsWith('arcella_csrf='))?.slice('arcella_csrf='.length);
+
+api.interceptors.request.use(async (config) => {
+  if (UNSAFE.has(config.method)) {
+    // A fresh browser gets its CSRF cookie from one read first.
+    if (!readCsrf()) await axios.get(`${API_URL}/api/auth/csrf`, { withCredentials: true }).catch(() => {});
+    config.headers['X-CSRF-Token'] = decodeURIComponent(readCsrf() ?? '');
+  }
   config.slowTimer = setTimeout(flagSlow, SLOW_MS);
   return config;
 });
+
+// One refresh at a time, however many requests found the session expired together.
+let refreshing = null;
+const refreshSession = () => {
+  refreshing ??= api.post('/auth/refresh').finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+};
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 api.interceptors.response.use(
   (response) => {
     clearTimeout(response.config.slowTimer);
     return response.data;
   },
-  (error) => {
-    clearTimeout(error.config?.slowTimer);
-    if (error.response?.status === 401 && error.config?.headers?.Authorization) window.dispatchEvent(new Event('auth:expired'));
+  async (error) => {
+    const { config } = error;
+    clearTimeout(config?.slowTimer);
+    // An expired access token is renewed with the refresh cookie once, and the request tried again.
+    if (error.response?.status === 401 && config && !config.retried && !NO_REFRESH.test(config.url)) {
+      try {
+        await refreshSession();
+        return api({ ...config, retried: true });
+      } catch (failure) {
+        // Another tab was refreshing at the same moment; its new cookies are shared, so just try again.
+        if (failure.status === 409) return wait(1000).then(() => api({ ...config, retried: true }));
+        window.dispatchEvent(new Event('auth:expired'));
+      }
+    }
     const friendly = new Error(friendlyMessage(error));
     friendly.status = error.response?.status;
     return Promise.reject(friendly);

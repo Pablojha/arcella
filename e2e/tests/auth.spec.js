@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { prepare } from './helpers.js';
+import { PASSWORD, prepare } from './helpers.js';
 
 test('sign up with consent and a code, log out, log back in, and reset a forgotten password', async ({ page }) => {
   const email = `journey.${Date.now().toString(36)}@e2e.arcella`;
@@ -10,7 +10,7 @@ test('sign up with consent and a code, log out, log back in, and reset a forgott
   await page.goto('/register');
   await page.getByLabel('Full name').fill('Journey Tester');
   await page.getByLabel('Email').fill(email);
-  await password.fill('password123');
+  await password.fill(PASSWORD);
   const consent = page.getByRole('checkbox', { name: /I agree to the Terms of Use/ });
   await page.getByRole('button', { name: 'Create account' }).click();
   expect(await consent.evaluate((box) => box.validity.valueMissing)).toBe(true);
@@ -36,7 +36,7 @@ test('sign up with consent and a code, log out, log back in, and reset a forgott
   await page.getByLabel('Email').fill(email);
   await password.fill('not-the-password');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByText('Wrong email or password')).toBeVisible();
+  await expect(page.getByText('Wrong email, username or password')).toBeVisible();
 
   // Forgot password: a code by email, a new password, and you are in. (Wait for the reset page itself: while its
   // code loads, the login form is still on screen.)
@@ -47,7 +47,7 @@ test('sign up with consent and a code, log out, log back in, and reset a forgott
   await page.getByRole('button', { name: 'Send code' }).click();
   const reset = await (await requested).json();
   await page.getByLabel('Verification code').fill(reset.devCode);
-  await password.fill('a-new-password-456');
+  await password.fill('Fresh-Sketch-Book-9');
   await page.getByRole('button', { name: 'Save password' }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('link', { name: 'Home' }).first()).toBeVisible();
@@ -57,10 +57,10 @@ test('sign up with consent and a code, log out, log back in, and reset a forgott
   await page.getByRole('button', { name: 'Log out' }).click();
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
-  await password.fill('password123');
+  await password.fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByText('Wrong email or password')).toBeVisible();
-  await password.fill('a-new-password-456');
+  await expect(page.getByText('Wrong email, username or password')).toBeVisible();
+  await password.fill('Fresh-Sketch-Book-9');
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByText('Welcome back, Journey!')).toBeVisible();
 });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CircleAlert, CircleCheck, Copy, KeyRound, LogOut, MonitorSmartphone, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import GoogleButton from '../auth/GoogleButton';
 import { useApi } from '../../hooks/useApi';
 import api from '../../lib/api';
 import { ago, deviceName } from '../../lib/format';
@@ -11,6 +12,29 @@ import OtpInput from '../ui/OtpInput';
 import PasswordInput from '../ui/PasswordInput';
 
 const FAILURE = { password: 'Wrong password', two_factor: 'Wrong two-factor code', locked: 'Blocked: too many attempts' };
+
+/** Connects Google for signing in, or disconnects it (only with a password set, so the member can still sign in). */
+function GoogleAccount() {
+  const toast = useToast();
+  const { user, refresh } = useAuth();
+  const disconnect = () => toast.run(async () => {
+    await api.delete('/auth/google');
+    await refresh();
+  }, 'Google disconnected');
+  if (!user.googleConnected) return <GoogleButton intent="link" next="/settings?section=security" label="Connect Google" />;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+      <p>You can sign in with Google.</p>
+      {user.hasPassword === false ? (
+        <p className="text-xs text-muted">Choose a password below before disconnecting Google.</p>
+      ) : (
+        <Button variant="secondary" size="sm" onClick={disconnect}>
+          Disconnect Google
+        </Button>
+      )}
+    </div>
+  );
+}
 
 /** Turns two-factor sign-in on (authenticator app plus one-time recovery codes) or off. */
 function TwoFactor() {
@@ -140,6 +164,7 @@ function TwoFactor() {
 /** Where the account is signed in: sign out any one device, or all of them except this one. */
 function Devices() {
   const toast = useToast();
+  const { logout } = useAuth();
   const { data, setData, error } = useApi('/auth/devices');
   const items = data?.items ?? [];
 
@@ -180,11 +205,20 @@ function Devices() {
           </li>
         ))}
       </ul>
-      {items.length > 1 && (
-        <Button variant="secondary" size="sm" icon={LogOut} onClick={signOutOthers}>
-          Sign out all other devices
+      <div className="flex flex-wrap gap-2">
+        {items.length > 1 && (
+          <Button variant="secondary" size="sm" icon={LogOut} onClick={signOutOthers}>
+            Sign out all other devices
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={async () => window.confirm('Sign out everywhere, including here?') && (await toast.run(() => api.post('/auth/logout-all'))) && logout({ signedOut: true })}
+        >
+          Sign out everywhere
         </Button>
-      )}
+      </div>
     </div>
   );
 }
@@ -209,8 +243,15 @@ function History() {
 }
 
 export default function Security() {
+  const { data: options } = useApi('/auth/options');
   return (
     <div className="space-y-6">
+      {options?.google && (
+        <div className="space-y-2">
+          <h3 className="font-semibold">Google account</h3>
+          <GoogleAccount />
+        </div>
+      )}
       <div className="space-y-2">
         <h3 className="font-semibold">Two-factor sign-in</h3>
         <TwoFactor />

@@ -57,8 +57,8 @@ export default function PasswordReset() {
           <TwoFactorStep onSubmit={async (code) => signIn(await api.post('/auth/2fa/login', { ticket, code }))} onBack={() => navigate('/login')} />
         ) : sent ? (
           <CodeStep email={email} devCode={sent.devCode} submitLabel="Save password" onSubmit={reset} onResend={() => api.post('/auth/forgot', { email })} onBack={() => setSent(null)}>
-            <Field label="New password" hint="At least 8 characters">
-              <PasswordInput value={password} onChange={setPassword} minLength={8} autoComplete="new-password" />
+            <Field label="New password" hint="At least 10 characters">
+              <PasswordInput value={password} onChange={setPassword} minLength={10} autoComplete="new-password" />
             </Field>
           </CodeStep>
         ) : (

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import api, { token } from '../lib/api';
+import api from '../lib/api';
 import { cache } from '../lib/cache';
 import { disablePush } from '../lib/push';
 
@@ -8,16 +8,19 @@ const USER_KEY = 'arcella_user';
 
 function cachedUser() {
   try {
-    return token.get() ? JSON.parse(localStorage.getItem(USER_KEY)) : null;
+    return JSON.parse(localStorage.getItem(USER_KEY));
   } catch {
     return null;
   }
 }
 
-/** Keeps the signed-in user (cached for an instant start) and refreshes it from the API on boot. */
+/**
+ * Keeps the signed-in user. The session itself is an HttpOnly cookie the app can't read, so on every start the API
+ * says who is signed in; the cached profile only lets the first screen appear at once.
+ */
 export function AuthProvider({ children }) {
   const [user, setUserState] = useState(cachedUser);
-  const [ready, setReady] = useState(() => !token.get() || Boolean(cachedUser()));
+  const [ready, setReady] = useState(() => Boolean(cachedUser()));
 
   const setUser = useCallback((next) => {
     setUserState(next);
@@ -31,7 +34,6 @@ export function AuthProvider({ children }) {
   const login = useCallback(
     (session) => {
       cache.clear();
-      token.set(session.token);
       setLeftOnPurpose(false);
       setUser(session.user);
     },
@@ -45,13 +47,11 @@ export function AuthProvider({ children }) {
    */
   const logout = useCallback(
     ({ signedOut = false, expired = false } = {}) => {
-      const session = token.get();
       // The push subscription is removed first, while the session still works; then the session itself is ended.
-      disablePush({ signedOut, session })
+      disablePush({ signedOut })
         .catch(() => {})
-        .finally(() => !signedOut && session && api.post('/auth/logout', null, { headers: { Authorization: `Bearer ${session}` } }).catch(() => {}));
+        .finally(() => !signedOut && api.post('/auth/logout').catch(() => {}));
       cache.clear();
-      token.clear();
       setLeftOnPurpose(!expired);
       setUser(null);
     },
@@ -61,12 +61,13 @@ export function AuthProvider({ children }) {
   const refresh = useCallback(() => api.get('/auth/me').then((data) => setUser(data.user)), [setUser]);
 
   useEffect(() => {
-    if (token.get()) refresh().catch(() => {}).finally(() => setReady(true));
-    else api.get('/health').catch(() => {});
-    const expired = () => logout({ signedOut: true, expired: true });
+    refresh()
+      .catch((error) => error.status === 401 && setUser(null))
+      .finally(() => setReady(true));
+    const expired = () => cachedUser() && logout({ signedOut: true, expired: true });
     window.addEventListener('auth:expired', expired);
     return () => window.removeEventListener('auth:expired', expired);
-  }, [refresh, logout]);
+  }, [refresh, logout, setUser]);
 
   return <AuthContext value={{ user, ready, login, logout, refresh, setUser, leftOnPurpose }}>{children}</AuthContext>;
 }

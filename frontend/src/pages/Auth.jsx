@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import CodeStep from '../components/auth/CodeStep';
+import GoogleButton, { GOOGLE_MESSAGES } from '../components/auth/GoogleButton';
 import TwoFactorStep from '../components/auth/TwoFactorStep';
 import AuthLayout from '../components/layout/AuthLayout';
 import Button from '../components/ui/Button';
 import Field from '../components/ui/Field';
-import PasswordInput from '../components/ui/PasswordInput';
+import PasswordInput, { PasswordStrength } from '../components/ui/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useApi } from '../hooks/useApi';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { useTitle } from '../hooks/useTitle';
 import api from '../lib/api';
@@ -19,7 +21,9 @@ export default function Auth({ mode }) {
   const { user, login } = useAuth();
   const toast = useToast();
   const [params] = useSearchParams();
-  const [form, setForm] = useState({ name: '', email: '', password: '', type: 'student', acceptTerms: false });
+  const [form, setForm] = useState({ name: '', email: '', username: '', password: '', type: 'student', acceptTerms: false });
+  const { data: options } = useApi('/auth/options');
+  const googleProblem = GOOGLE_MESSAGES[params.get('google')];
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
   const next = /^\/(?!\/)/.test(params.get('next') ?? '') ? params.get('next') : '/';
@@ -43,7 +47,8 @@ export default function Auth({ mode }) {
     event.preventDefault();
     setBusy(true);
     try {
-      const result = await api.post(`/auth/${mode}`, register ? form : { email: form.email, password: form.password });
+      const { username, ...details } = form;
+      const result = await api.post(`/auth/${mode}`, register ? { ...details, ...(username && { username }) } : { identifier: form.email, password: form.password });
       if (result.verify || result.twoFactor) setPending(result);
       else welcome(result);
     } catch (error) {
@@ -82,17 +87,34 @@ export default function Auth({ mode }) {
 
   return (
     <AuthLayout title={register ? 'Create your account' : 'Welcome back'} subtitle={register ? 'Join the network for Indian architecture.' : 'Log in to your studio.'}>
+      {googleProblem && (
+        <p role="alert" className="mt-6 rounded-2xl border border-accent/40 bg-accent/5 p-3 text-sm">
+          {googleProblem}
+        </p>
+      )}
       <form onSubmit={submit} className="mt-7 space-y-4">
         {register && (
           <Field label="Full name">
             <input value={form.name} onChange={(event) => set('name')(event.target.value)} required minLength={2} maxLength={60} autoComplete="name" className="input" placeholder="Asha Rao" />
           </Field>
         )}
-        <Field label="Email">
-          <input type="email" value={form.email} onChange={(event) => set('email')(event.target.value)} required autoComplete="email" className="input" placeholder="you@example.com" />
-        </Field>
-        <Field label="Password" hint={register ? 'At least 8 characters' : undefined}>
-          <PasswordInput value={form.password} onChange={set('password')} minLength={register ? 8 : 1} autoComplete={register ? 'new-password' : 'current-password'} />
+        {register ? (
+          <>
+            <Field label="Email">
+              <input type="email" value={form.email} onChange={(event) => set('email')(event.target.value)} required autoComplete="email" className="input" placeholder="you@example.com" />
+            </Field>
+            <Field label="Username (optional)" hint="3 to 30 letters, numbers, - or _. You can log in with it too.">
+              <input value={form.username} onChange={(event) => set('username')(event.target.value)} pattern="[A-Za-z0-9_\-]{3,30}" maxLength={30} autoComplete="username" className="input" placeholder="asha_rao" />
+            </Field>
+          </>
+        ) : (
+          <Field label="Email or username">
+            <input value={form.email} onChange={(event) => set('email')(event.target.value)} required autoComplete="username" className="input" placeholder="you@example.com" />
+          </Field>
+        )}
+        <Field label="Password" hint={register ? 'At least 10 characters; a short phrase is easiest to remember' : undefined}>
+          <PasswordInput value={form.password} onChange={set('password')} minLength={register ? 10 : 1} autoComplete={register ? 'new-password' : 'current-password'} />
+          {register && <PasswordStrength password={form.password} />}
         </Field>
         {!register && (
           <Link to="/reset" className="-mt-2 block text-right text-sm font-medium text-brand hover:underline">
@@ -137,6 +159,13 @@ export default function Auth({ mode }) {
           {register ? 'Create account' : 'Log in'}
         </Button>
       </form>
+      {options?.google && (
+        <div className="mt-4 space-y-2">
+          <p className="text-center text-xs text-muted">or</p>
+          <GoogleButton intent={register ? 'signup' : 'login'} next={next} disabled={register && !form.acceptTerms} />
+          {register && !form.acceptTerms && <p className="text-center text-xs text-muted">Agree to the terms above to continue with Google.</p>}
+        </div>
+      )}
 
       <p className="mt-6 text-center text-sm text-muted">
         {register ? 'Already on Arcella?' : 'New to Arcella?'}{' '}

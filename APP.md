@@ -2,6 +2,13 @@
 
 The Android app is the same React build wrapped by [Capacitor](https://capacitorjs.com) (app id `com.arcella.app`). The API's CORS settings already allow the app's origins (`https://localhost` on Android, `capacitor://localhost` on iOS).
 
+> **Sign-in uses cookies.** Sessions are HttpOnly cookies, but the app runs on `https://localhost` and calls the API on another site, so WebView may not send them. Before the first build:
+>
+> - add `"plugins": { "CapacitorHttp": { "enabled": true }, "CapacitorCookies": { "enabled": true } }` to `frontend/capacitor.config.json`;
+> - on a device, check that sign-in, staying signed in and posting all work.
+>
+> This hasn't been tested yet; see [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md).
+
 ## What you need
 
 - [Android Studio](https://developer.android.com/studio), which includes the Android SDK and a JDK

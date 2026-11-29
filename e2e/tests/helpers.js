@@ -2,29 +2,41 @@ import AxeBuilder from '@axe-core/playwright';
 
 export const API = (process.env.E2E_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
 export const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || 'admin@e2e.arcella';
-export const PASSWORD = 'password123';
+// Passes the auth service's password policy too (10+ characters, not a common password).
+export const PASSWORD = 'Drafting-Table-42';
+const API_ORIGIN = new URL(API).origin;
+const CSRF = 'e2e-csrf-token-0123456789abcdefghijklm';
 
 export const PUBLIC_PAGES = ['/', '/explore', '/login', '/register', '/reset', '/privacy', '/terms', '/cookies', '/refunds', '/guidelines', '/copyright', '/accessibility'];
 export const MEMBER_PAGES = ['/', '/network', '/college', '/jobs', '/events', '/qa', '/resources', '/messages', '/notifications', '/more', '/settings', '/saved', '/jobs/new', '/jobs?tab=applied', '/help', '/communities'];
 
 const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+/** The headers a browser sends: the CSRF cookie and header, and the session cookie for `token`. */
+const headersFor = (token) => ({ Cookie: [`arcella_csrf=${CSRF}`, token].filter(Boolean).join('; '), 'X-CSRF-Token': CSRF });
+
+/**
+ * Calls the API like the app. A response that signs someone in comes back with `token`: their session cookies, which
+ * `api` and `prepare` send on later.
+ */
 export async function api(method, path, { token, body } = {}) {
   const res = await fetch(API + path, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    headers: { 'Content-Type': 'application/json', ...headersFor(token) },
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   });
   const data = await res.json();
   if (!res.ok) throw Object.assign(new Error(`${method} ${path}: ${res.status} ${data.message}`), { status: res.status });
+  const session = res.headers.getSetCookie().map((cookie) => cookie.split(';')[0]).filter((cookie) => /^arcella_(at|rt)=./.test(cookie));
+  if (session.length) data.token = session.join('; ');
   return data;
 }
 
 /** A new member with a confirmed email (the test API hands back the one-time code). */
 export async function newMember(name = 'Test Member', email = `member.${unique()}@e2e.arcella`) {
   const step = await api('POST', '/auth/register', { body: { name, email, password: PASSWORD, type: 'student', acceptTerms: true } });
-  const session = step.token ? step : await api('POST', '/auth/verify-email', { body: { email, code: step.devCode } });
+  const session = step.verify ? await api('POST', '/auth/verify-email', { body: { email, code: step.devCode } }) : step;
   return { ...session, email };
 }
 
@@ -48,29 +60,39 @@ export async function twoFactor(member) {
 /** Turns it off again with a recovery code, so a test's super admins can't approve another test's requests. */
 export const dropTwoFactor = (member, codes) => api('POST', '/auth/2fa/disable', { token: member.token, body: { password: PASSWORD, code: codes.at(-1) } });
 
-/** The site admin from the API's ADMIN_EMAIL list: created on the first run, signed in on later ones. */
+/**
+ * The site admin from the API's ADMIN_EMAIL list: created on the first run, signed in on later ones. A database from
+ * before the stronger test password gets the new one through the reset-code flow (the test API shows codes).
+ */
 export async function adminMember() {
   try {
     return await newMember('Site Admin', ADMIN_EMAIL);
   } catch (error) {
     if (error.status !== 409) throw error;
-    return { ...(await api('POST', '/auth/login', { body: { email: ADMIN_EMAIL, password: PASSWORD } })), email: ADMIN_EMAIL };
+  }
+  try {
+    return { ...(await api('POST', '/auth/login', { body: { identifier: ADMIN_EMAIL, password: PASSWORD } })), email: ADMIN_EMAIL };
+  } catch {
+    const { devCode } = await api('POST', '/auth/forgot', { body: { email: ADMIN_EMAIL } });
+    return { ...(await api('POST', '/auth/reset', { body: { email: ADMIN_EMAIL, code: devCode, password: PASSWORD } })), email: ADMIN_EMAIL };
   }
 }
 
 /** Opens pages signed in as `member` (or signed out with null), with the cookie notice answered unless `decided` is false. */
 export async function prepare(page, member, { decided = true } = {}) {
+  // The session is an HttpOnly cookie for the API's host, as a real sign-in leaves it; signed out means none.
+  const context = page.context();
+  await context.clearCookies();
+  if (member?.token) await context.addCookies(member.token.split('; ').map((pair) => ({ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), url: API_ORIGIN })));
   await page.addInitScript(
-    ([token, user, chosen]) => {
+    ([user, chosen]) => {
       sessionStorage.setItem('arcella_splash_seen', '1');
       localStorage.setItem('arcella_install_dismissed', '1');
       if (chosen) localStorage.setItem('arcella_storage_choice', JSON.stringify({ preferences: true }));
-      if (token) {
-        localStorage.setItem('arcella_token', token);
-        localStorage.setItem('arcella_user', JSON.stringify(user));
-      }
+      if (user) localStorage.setItem('arcella_user', JSON.stringify(user));
+      else localStorage.removeItem('arcella_user');
     },
-    [member?.token ?? null, member?.user ?? null, decided],
+    [member?.user ?? null, decided],
   );
 }
 
@@ -104,7 +126,7 @@ export const violations = async (page) =>
 export async function upload(member, path, fields) {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) form.append(key, value);
-  const res = await fetch(API + path, { method: 'POST', headers: { Authorization: `Bearer ${member.token}` }, body: form });
+  const res = await fetch(API + path, { method: 'POST', headers: headersFor(member.token), body: form });
   if (!res.ok) throw new Error(`${path}: ${res.status}`);
   return res.json();
 }

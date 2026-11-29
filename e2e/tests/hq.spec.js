@@ -74,6 +74,9 @@ test('the founder reads real figures, invites a colleague who accepts, sets obje
   await page.getByRole('button', { name: /Trust, Safety and Integrity/ }).click();
   await expect(page.getByText(`Raj Recruit ${run}`)).toBeVisible();
   await page.getByRole('button', { name: 'Edit' }).click();
+  // The local test database keeps every run's objectives (at most 20), so the oldest goes before one is added.
+  const oldest = page.getByRole('button', { name: 'Remove objective 1', exact: true });
+  if (await oldest.count()) await oldest.click();
   await page.getByRole('button', { name: 'Add an objective' }).click();
   await page.getByLabel(/^Objective \d+$/).last().fill(`Answer reports within a day ${run}`);
   await page.getByLabel(/^Objective \d+ target$/).last().fill('< 24 h');

@@ -35,6 +35,27 @@ jobs:
           MONGODB_TEST_URI: mongodb://localhost:27017/arcella_test
       - run: npm audit --omit=dev --audit-level=high
 
+  auth:
+    name: Auth service tests (Spring Boot)
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+    defaults:
+      run:
+        working-directory: backend-springboot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B test
+        env:
+          TEST_MONGODB_URI: mongodb://localhost:27017/arcella_auth_test
+
   web:
     name: Website build
     runs-on: ubuntu-latest

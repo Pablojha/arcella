@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { adminMember, api, newMember, prepare } from './helpers.js';
+import { PASSWORD, adminMember, api, newMember, prepare } from './helpers.js';
 
 test('members-only pages send visitors to log in, then back where they were going', async ({ page }) => {
   const member = await newMember('Access Tester');
@@ -7,7 +7,7 @@ test('members-only pages send visitors to log in, then back where they were goin
   await page.goto('/messages');
   await expect(page).toHaveURL(/\/login\?next=%2Fmessages$/);
   await page.getByLabel('Email').fill(member.email);
-  await page.locator('input[type="password"]').fill('password123');
+  await page.locator('input[type="password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page).toHaveURL(/\/messages$/);
 });

@@ -4,7 +4,11 @@ The REST API behind the website and app: Express 5 on Render, at `https://arcell
 
 ## Conventions
 
-- **Auth:** sign up or log in to get a token, then send `Authorization: Bearer <token>`. Tokens are HS256 JWTs valid for 30 days (`JWT_EXPIRES`), and they stop working when the password changes or the account is deleted. No cookies are used, so CSRF doesn't apply.
+- **Auth:** signing in sets HttpOnly cookies, so the website never sees a token. Bearer tokens are no longer accepted. Details: [AUTHENTICATION_FLOW.md](AUTHENTICATION_FLOW.md).
+  - `arcella_at` is the session (SameSite Lax). Without the auth service, it is a 30-day token.
+  - With the auth service on, `arcella_at` lasts 10 minutes. `arcella_rt`, a refresh token (SameSite Strict, sent only to `/api/auth`), renews it through `POST /api/auth/refresh`.
+  - Sessions stop working when the password changes, the device is signed out or the account is deleted.
+- **CSRF:** every `POST`, `PUT`, `PATCH` and `DELETE` must send the `arcella_csrf` cookie's value in an `X-CSRF-Token` header (403 otherwise). `GET /api/auth/csrf` hands out the cookie.
 - **Access** in the table below means: *public* (anyone), *member* (any signed-in account; ownership and role checks happen inside the handler), and *admin* (site admins only). College groups additionally require verified membership of that college. *Staff* means a site role with the named permission (see [Roles](#roles)). *Hiring* means the person who posted the role, the owner or an admin of its firm, or a site admin.
 - **Input:** JSON bodies up to 1 MB, or multipart for uploads. Every route validates its input with zod, and unknown fields are dropped. A failed check returns `400` with one readable sentence, e.g. `{"message":"Name must be at least 2 characters"}`.
 - **Errors:** always `{"message": "..."}` with the usual status codes (`400`, `401`, `403`, `404`, `409`, `429`, `503`). Unexpected server errors return `500` with a generic message; details stay in the server log.
@@ -14,7 +18,7 @@ The REST API behind the website and app: Express 5 on Render, at `https://arcell
 
 ## Realtime (Socket.IO)
 
-Connect to the API origin with `auth: { token }`. Each socket joins its member's room.
+Get a 60-second ticket from `GET /api/auth/socket-ticket`, then connect to the API origin with `auth: { ticket }`. Each socket joins its member's room.
 
 | Event | Direction | Payload |
 | --- | --- | --- |
@@ -53,9 +57,17 @@ Connect to the API origin with `auth: { token }`. Each socket joins its member's
 | POST | `/api/auth/2fa/disable` | member · auth limit | turn off with `password` and a `code` |
 | GET | `/api/auth/devices` | member | signed-in devices, the caller's marked `current` |
 | DELETE | `/api/auth/devices/:id` | member | sign that device out |
-| POST | `/api/auth/devices/sign-out-others` | member | sign out every other device; returns a fresh `token` for this one |
+| POST | `/api/auth/devices/sign-out-others` | member | sign out every other device; renews this one's cookie |
 | POST | `/api/auth/logout` | member | end this device's session |
+| POST | `/api/auth/logout-all` | member | end every device's session, this one included |
 | GET | `/api/auth/history` | member | the last 20 sign-in attempts (successful, wrong password, wrong code, locked) |
+| GET | `/api/auth/csrf` | public | sets the CSRF cookie |
+| GET | `/api/auth/options` | public | `{ google, refresh }`: what the sign-in screens offer |
+| POST | `/api/auth/refresh` | public · auth limit | with the auth service on: rotates the refresh cookie and renews the session (`401` once it has ended) |
+| GET | `/api/auth/socket-ticket` | member | `{ ticket }` for the real-time connection, valid 60 seconds |
+| GET | `/api/auth/google` | public · auth limit | with the auth service on and `GOOGLE_SIGN_IN` set: starts Google sign-in (`?intent=login\|signup\|link&terms=1&next=/path`) |
+| GET | `/api/auth/google/callback` | public · auth limit | Google returns here; redirects into the site, with `?google=<code>` on failure |
+| DELETE | `/api/auth/google` | member | disconnect Google (the account must have a password) |
 | GET | `/api/users` | member | search |
 | GET | `/api/users/suggestions` | member | suggestions |
 | PATCH | `/api/users/me` | member | updateMe |

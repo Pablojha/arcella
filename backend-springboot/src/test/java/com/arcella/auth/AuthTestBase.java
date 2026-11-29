@@ -1,8 +1,8 @@
 package com.arcella.auth;
 
 import com.arcella.auth.security.InternalRequestFilter;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,7 +12,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -27,13 +27,13 @@ public abstract class AuthTestBase {
   protected static final String PASSWORD = "Drafting-Table-42";
   protected static final Map<String, String> CLIENT = Map.of("ip", "203.0.113.7", "agent", "JUnit browser");
 
-  @LocalServerPort
+  @Value("${local.server.port}")
   int port;
 
   @Autowired
   protected MongoTemplate mongo;
 
-  protected final ObjectMapper json = new ObjectMapper();
+  protected final JsonMapper json = JsonMapper.builder().build();
   private final HttpClient http = HttpClient.newHttpClient();
 
   public record Reply(int status, JsonNode body) {}
@@ -79,7 +79,7 @@ public abstract class AuthTestBase {
   /** Registers and verifies a member, returning their first session. */
   protected JsonNode member(String email) throws Exception {
     Reply registered = call("POST", "/internal/auth/register", Map.of("name", "Test Member", "email", email, "password", PASSWORD, "type", "student", "acceptTerms", true, "client", CLIENT));
-    Reply verified = call("POST", "/internal/auth/verify-email", Map.of("email", email, "code", registered.body().get("devCode").asText(), "client", CLIENT));
+    Reply verified = call("POST", "/internal/auth/verify-email", Map.of("email", email, "code", registered.body().get("devCode").asString(), "client", CLIENT));
     return verified.body().get("session");
   }
 }

@@ -13,7 +13,7 @@ test('a member turns on two-factor sign-in, signs in with a recovery code and si
   // Two devices are listed; the other one is signed out from here.
   const security = page.locator('#security');
   await expect(security.getByText('This device')).toBeVisible();
-  await security.getByRole('button', { name: /^Sign out (?!all other devices)/ }).click();
+  await security.getByRole('button', { name: /^Sign out (?!all other devices|everywhere)/ }).click();
   await expect(page.getByText('Signed out that device')).toBeVisible();
 
   // Two-factor setup with the key shown, confirmed with a code from "the app".

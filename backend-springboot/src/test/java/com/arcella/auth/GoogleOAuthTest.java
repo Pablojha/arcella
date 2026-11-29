@@ -2,7 +2,7 @@ package com.arcella.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -61,7 +61,7 @@ class GoogleOAuthTest extends AuthTestBase {
   private Reply googleSignIn(String intent, String userId, boolean terms, String sub, String email, Consumer<JWTClaimsSet.Builder> tweak, RSAKey signer) throws Exception {
     Map<String, Object> start = new HashMap<>(Map.of("intent", intent, "acceptTerms", terms, "next", "/settings"));
     if (userId != null) start.put("userId", userId);
-    Map<String, String> query = query(call("POST", "/internal/auth/google/start", start).body().get("url").asText());
+    Map<String, String> query = query(call("POST", "/internal/auth/google/start", start).body().get("url").asString());
     JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder().issuer("https://accounts.google.com").audience(CLIENT_ID).subject(sub).claim("email", email).claim("email_verified", true)
         .claim("name", "Gita Google").claim("nonce", query.get("nonce")).issueTime(new Date()).expirationTime(Date.from(Instant.now().plusSeconds(300)));
     if (tweak != null) tweak.accept(claims);
@@ -76,7 +76,7 @@ class GoogleOAuthTest extends AuthTestBase {
 
   @Test
   void startsAStandardAuthorizationCodeRequestWithPkceStateAndNonce() throws Exception {
-    String url = call("POST", "/internal/auth/google/start", Map.of("intent", "login", "acceptTerms", false, "next", "/settings")).body().get("url").asText();
+    String url = call("POST", "/internal/auth/google/start", Map.of("intent", "login", "acceptTerms", false, "next", "/settings")).body().get("url").asString();
     Map<String, String> query = query(url);
     assertThat(query).containsEntry("response_type", "code").containsEntry("scope", "openid email profile").containsEntry("code_challenge_method", "S256").containsEntry("client_id", CLIENT_ID);
     assertThat(query.get("state")).hasSizeGreaterThan(40);
@@ -89,8 +89,8 @@ class GoogleOAuthTest extends AuthTestBase {
   @Test
   void signsUpANewMemberAndSignsThemInAgainBySub() throws Exception {
     JsonNode first = googleSignIn("signup", true, "google-sub-1", "Gita@Example.com").body();
-    assertThat(first.get("result").get("session").get("accessToken").asText()).isNotBlank();
-    assertThat(first.get("next").asText()).isEqualTo("/settings");
+    assertThat(first.get("result").get("session").get("accessToken").asString()).isNotBlank();
+    assertThat(first.get("next").asString()).isEqualTo("/settings");
     Document user = mongo.getCollection("users").find(new Document("email", "gita@example.com")).first();
     assertThat(user.getString("googleId")).isEqualTo("google-sub-1");
     assertThat(user.getBoolean("emailVerified")).isTrue();
@@ -102,19 +102,19 @@ class GoogleOAuthTest extends AuthTestBase {
 
   @Test
   void needsAnAccountOrAcceptedTermsBeforeCreatingOne() throws Exception {
-    assertThat(googleSignIn("login", false, "google-sub-2", "new@example.com").body().get("code").asText()).isEqualTo("no_account");
-    assertThat(googleSignIn("signup", false, "google-sub-2", "new@example.com").body().get("code").asText()).isEqualTo("no_account");
+    assertThat(googleSignIn("login", false, "google-sub-2", "new@example.com").body().get("code").asString()).isEqualTo("no_account");
+    assertThat(googleSignIn("signup", false, "google-sub-2", "new@example.com").body().get("code").asString()).isEqualTo("no_account");
     assertThat(mongo.getCollection("users").countDocuments()).isZero();
   }
 
   @Test
   void refusesForgedReusedAndExpiredStates() throws Exception {
-    assertThat(call("POST", "/internal/auth/google/callback", Map.of("state", "made-up", "code", "x", "client", CLIENT)).body().get("code").asText()).isEqualTo("oauth_state");
-    Map<String, String> query = query(call("POST", "/internal/auth/google/start", Map.of("intent", "signup", "acceptTerms", true)).body().get("url").asText());
+    assertThat(call("POST", "/internal/auth/google/callback", Map.of("state", "made-up", "code", "x", "client", CLIENT)).body().get("code").asString()).isEqualTo("oauth_state");
+    Map<String, String> query = query(call("POST", "/internal/auth/google/start", Map.of("intent", "signup", "acceptTerms", true)).body().get("url").asString());
     mongo.getCollection("oauthstates").updateMany(new Document(), new Document("$set", new Document("createdAt", Date.from(Instant.now().minusSeconds(900)))));
-    assertThat(call("POST", "/internal/auth/google/callback", Map.of("state", query.get("state"), "code", "x", "client", CLIENT)).body().get("code").asText()).isEqualTo("oauth_state");
+    assertThat(call("POST", "/internal/auth/google/callback", Map.of("state", query.get("state"), "code", "x", "client", CLIENT)).body().get("code").asString()).isEqualTo("oauth_state");
     // Used once (even unsuccessfully), a state is gone.
-    assertThat(call("POST", "/internal/auth/google/callback", Map.of("state", query.get("state"), "code", "x", "client", CLIENT)).body().get("code").asText()).isEqualTo("oauth_state");
+    assertThat(call("POST", "/internal/auth/google/callback", Map.of("state", query.get("state"), "code", "x", "client", CLIENT)).body().get("code").asString()).isEqualTo("oauth_state");
   }
 
   @Test
@@ -126,27 +126,27 @@ class GoogleOAuthTest extends AuthTestBase {
         "expiry", claims -> claims.expirationTime(Date.from(Instant.now().minusSeconds(600))));
     for (var attack : attacks.entrySet()) {
       Reply reply = googleSignIn("signup", null, true, "google-sub-3", "victim@example.com", attack.getValue(), GOOGLE_KEY);
-      assertThat(reply.body().get("code").asText()).as(attack.getKey()).isEqualTo("oauth_invalid_token");
+      assertThat(reply.body().get("code").asString()).as(attack.getKey()).isEqualTo("oauth_invalid_token");
     }
-    assertThat(googleSignIn("signup", null, true, "google-sub-3", "victim@example.com", null, ATTACKER_KEY).body().get("code").asText()).isEqualTo("oauth_invalid_token");
-    assertThat(googleSignIn("signup", null, true, "google-sub-3", "victim@example.com", claims -> claims.claim("email_verified", false), GOOGLE_KEY).body().get("code").asText()).isEqualTo("email_unverified");
+    assertThat(googleSignIn("signup", null, true, "google-sub-3", "victim@example.com", null, ATTACKER_KEY).body().get("code").asString()).isEqualTo("oauth_invalid_token");
+    assertThat(googleSignIn("signup", null, true, "google-sub-3", "victim@example.com", claims -> claims.claim("email_verified", false), GOOGLE_KEY).body().get("code").asString()).isEqualTo("email_unverified");
     assertThat(mongo.getCollection("users").countDocuments()).isZero();
   }
 
   @Test
   void neverLinksByEmailAloneButLetsAMemberConnectGoogleFromSettings() throws Exception {
     JsonNode session = member("owner@example.com");
-    String userId = session.get("userId").asText();
+    String userId = session.get("userId").asString();
     Reply takeover = googleSignIn("login", false, "attacker-sub", "owner@example.com");
     assertThat(takeover.status()).isEqualTo(409);
-    assertThat(takeover.body().get("code").asText()).isEqualTo("email_taken");
+    assertThat(takeover.body().get("code").asString()).isEqualTo("email_taken");
 
     Reply linked = googleSignIn("link", userId, false, "owner-sub", "owner.personal@example.com", null, GOOGLE_KEY);
     assertThat(linked.body().get("linked").asBoolean()).isTrue();
-    assertThat(googleSignIn("login", false, "owner-sub", "owner.personal@example.com").body().get("result").get("session").get("userId").asText()).isEqualTo(userId);
+    assertThat(googleSignIn("login", false, "owner-sub", "owner.personal@example.com").body().get("result").get("session").get("userId").asString()).isEqualTo(userId);
 
     JsonNode other = member("other@example.com");
-    assertThat(googleSignIn("link", other.get("userId").asText(), false, "owner-sub", "x@example.com", null, GOOGLE_KEY).body().get("code").asText()).isEqualTo("google_in_use");
+    assertThat(googleSignIn("link", other.get("userId").asString(), false, "owner-sub", "x@example.com", null, GOOGLE_KEY).body().get("code").asString()).isEqualTo("google_in_use");
 
     assertThat(call("DELETE", "/internal/auth/users/" + userId + "/google", null).status()).isEqualTo(200);
     assertThat(mongo.getCollection("users").find(new Document("email", "owner@example.com")).first().containsKey("googleId")).isFalse();
@@ -164,10 +164,10 @@ class GoogleOAuthTest extends AuthTestBase {
 
   @Test
   void failsSafelyWhenTheCodeExchangeIsRefusedAndKeepsRedirectsInsideArcella() throws Exception {
-    Map<String, String> query = query(call("POST", "/internal/auth/google/start", Map.of("intent", "signup", "acceptTerms", true, "next", "//evil.example/steal")).body().get("url").asText());
+    Map<String, String> query = query(call("POST", "/internal/auth/google/start", Map.of("intent", "signup", "acceptTerms", true, "next", "//evil.example/steal")).body().get("url").asString());
     mongo.getCollection("oauthstates").updateMany(new Document(), new Document("$set", new Document("verifier", "a-different-verifier-than-the-challenge-was-made-from")));
     PENDING.put("pkce-code", new Pending(new JWTClaimsSet.Builder().build(), query.get("code_challenge"), GOOGLE_KEY));
-    assertThat(call("POST", "/internal/auth/google/callback", Map.of("state", query.get("state"), "code", "pkce-code", "client", CLIENT)).body().get("code").asText()).isEqualTo("oauth_failed");
+    assertThat(call("POST", "/internal/auth/google/callback", Map.of("state", query.get("state"), "code", "pkce-code", "client", CLIENT)).body().get("code").asString()).isEqualTo("oauth_failed");
     assertThat(mongo.getCollection("oauthstates").countDocuments()).isZero();
     assertThat(com.arcella.auth.oauth.GoogleServiceAccess.safePath("//evil.example/steal")).isEqualTo("/");
     assertThat(com.arcella.auth.oauth.GoogleServiceAccess.safePath("https://evil.example")).isEqualTo("/");
