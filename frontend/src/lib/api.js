@@ -35,17 +35,29 @@ function friendlyMessage(error) {
 
 /**
  * The API client. The session lives in HttpOnly cookies the browser sends by itself; no token is ever visible to
- * JavaScript. Requests that change something carry the CSRF header, copied from the readable CSRF cookie.
+ * JavaScript. Requests that change something carry the CSRF header, copied from the readable CSRF cookie, or, in the
+ * Android app, where the API's cookies can't be read, from the token GET /auth/csrf returns.
  */
 const api = axios.create({ baseURL: `${API_URL}/api`, timeout: 70_000, withCredentials: true });
 
-const readCsrf = () => document.cookie.split('; ').find((cookie) => cookie.startsWith('arcella_csrf='))?.slice('arcella_csrf='.length);
+let csrfToken = null;
+const readCsrf = () => {
+  const cookie = document.cookie.split('; ').find((entry) => entry.startsWith('arcella_csrf='))?.slice('arcella_csrf='.length);
+  return cookie ? decodeURIComponent(cookie) : csrfToken;
+};
 
 api.interceptors.request.use(async (config) => {
   if (UNSAFE.has(config.method)) {
     // A fresh browser gets its CSRF cookie from one read first.
-    if (!readCsrf()) await axios.get(`${API_URL}/api/auth/csrf`, { withCredentials: true }).catch(() => {});
-    config.headers['X-CSRF-Token'] = decodeURIComponent(readCsrf() ?? '');
+    if (!readCsrf()) {
+      await axios
+        .get(`${API_URL}/api/auth/csrf`, { withCredentials: true })
+        .then(({ data }) => {
+          csrfToken = data?.token ?? null;
+        })
+        .catch(() => {});
+    }
+    config.headers['X-CSRF-Token'] = readCsrf() ?? '';
   }
   config.slowTimer = setTimeout(flagSlow, SLOW_MS);
   return config;

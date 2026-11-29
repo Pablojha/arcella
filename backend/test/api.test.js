@@ -1563,7 +1563,12 @@ test('keeps sessions in HttpOnly cookies, refuses changes without the CSRF heade
   assert.equal((await post({ Cookie: `${csrfCookie}; ${session}`, 'X-CSRF-Token': 'guessed-token-0123456789abcdefghijkl' })).status, 403);
   assert.equal((await post({ Cookie: `${csrfCookie}; ${session}`, 'X-CSRF-Token': CSRF })).status, 201);
   // A fresh browser gets a CSRF cookie from its first read.
-  assert.ok((await fetch(`${base}/auth/csrf`)).headers.getSetCookie().some((line) => line.startsWith('arcella_csrf=') && !/HttpOnly/i.test(line)));
+  const fresh = await fetch(`${base}/auth/csrf`);
+  const handedOut = fresh.headers.getSetCookie().find((line) => line.startsWith('arcella_csrf=') && !/HttpOnly/i.test(line));
+  assert.ok(handedOut);
+  // The answer carries the same token (for the Android app, which can't read the API's cookies), and an existing one is kept.
+  assert.equal((await fresh.json()).token, handedOut.split(';')[0].slice('arcella_csrf='.length));
+  assert.equal((await (await fetch(`${base}/auth/csrf`, { headers: { Cookie: csrfCookie } })).json()).token, CSRF);
 
   // Tokens are only read from the HttpOnly cookie: an Authorization header gets nowhere, and a socket ticket isn't a session.
   const raw = session.slice('arcella_at='.length);

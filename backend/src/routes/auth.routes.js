@@ -37,8 +37,8 @@ const ctrl = env.authServiceUrl ? remote : local;
 
 const router = Router();
 
-// Hands out the CSRF cookie (middleware/csrf.js) before the app's first sign-in attempt.
-router.get('/csrf', (req, res) => res.json({ ok: true }));
+// Hands out the CSRF cookie (middleware/csrf.js) before the app's first sign-in attempt, and its value for the app.
+router.get('/csrf', (req, res) => res.json({ ok: true, token: res.locals.csrfToken }));
 // What the sign-in screens offer.
 router.get('/options', (req, res) => res.json({ google: Boolean(env.authServiceUrl && env.googleSignIn), refresh: Boolean(env.authServiceUrl) }));
 router.post('/register', authLimiter, validate(registerSchema), ctrl.register);
