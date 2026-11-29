@@ -127,3 +127,78 @@ jobs:
             e2e/test-results
             api.log
             web.log
+
+  # The same suite with sign-in run by the auth service inside the API, as in production (services/embeddedAuth.js),
+  # plus Google sign-in against a local stand-in for Google. The install step downloads the service's binary for this
+  # source, waiting while "Auth service binary" builds it when the service has just changed.
+  e2e-service:
+    name: End-to-end (auth service inside the API)
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+    env:
+      E2E_ADMIN_EMAIL: admin@e2e.arcella
+      E2E_GOOGLE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start a stand-in for Google
+        run: nohup node e2e/fake-google.mjs > google.log 2>&1 &
+      - name: Start the API with the auth service inside it
+        working-directory: backend
+        env:
+          AUTH_SERVICE_EMBEDDED: 'true'
+          MONGODB_URI: mongodb://localhost:27017/arcella_e2e
+          CLIENT_URL: http://localhost:4173
+          ADMIN_EMAIL: admin@e2e.arcella
+          AUTH_RATE_LIMIT: '1000'
+          GITHUB_REPO: ''
+          GOOGLE_SIGN_IN: 'true'
+          GOOGLE_CLIENT_ID: e2e-client.apps.googleusercontent.com
+          GOOGLE_CLIENT_SECRET: e2e-client-secret
+          GOOGLE_REDIRECT_URI: http://localhost:5000/api/auth/google/callback
+          GOOGLE_AUTHORIZATION_URI: http://localhost:5300/authorize
+          GOOGLE_TOKEN_URI: http://localhost:5300/token
+          GOOGLE_JWKS_URI: http://localhost:5300/jwks
+          PWNED_PASSWORD_CHECK: 'false'
+        run: |
+          npm ci
+          test -x bin/arcella-auth
+          nohup npm start > ../api.log 2>&1 &
+      - name: Build and serve the website
+        working-directory: frontend
+        env:
+          VITE_API_URL: http://localhost:5000
+        run: |
+          npm ci
+          npm run build
+          nohup npx vite preview --port 4173 --strictPort > ../web.log 2>&1 &
+      - name: Wait for the servers
+        run: |
+          npx --yes wait-on@8 --timeout 180000 http://localhost:5000/api/health http://localhost:4173 http://localhost:5300/jwks
+          grep -q "Sign-in: auth service" api.log || { echo "The API did not start the auth service:"; cat api.log; exit 1; }
+      - name: Install Playwright and its browser
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run the suite
+        working-directory: e2e
+        run: npx playwright test
+      - name: Keep the report and server logs when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-service
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            api.log
+            web.log
+            google.log

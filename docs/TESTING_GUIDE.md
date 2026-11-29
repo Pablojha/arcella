@@ -8,7 +8,11 @@ Every suite runs against throwaway local databases and test accounts. None of th
 | API (Node) | `backend/test` | Node 20+ (it starts its own in-memory MongoDB) |
 | Browser (Playwright) | `e2e/tests` | A running API and a website build |
 
-CI (`.github/workflows/ci.yml`) runs all three on every push and pull request.
+CI (`.github/workflows/ci.yml`) runs all three on every push and pull request. The browser suite runs twice:
+- with Node's own sign-in;
+- with the auth service inside the API, as in production, including Google sign-in against a stand-in.
+
+`.github/workflows/auth-service-binary.yml` builds and tests the service's native binary whenever its source changes.
 
 ## Auth service
 
@@ -39,7 +43,20 @@ The service's tests cover:
 cd backend && npm test
 ```
 
-This covers both sign-in modes. `test/auth-service.test.js` checks the signed client, token checks and error mapping against a stub service. The other API tests use Node's own sign-in, cookies and CSRF.
+This covers both sign-in modes:
+- `test/auth-service.test.js` checks the signed client, token checks, sessions kept across the switch and error mapping, against a stub service.
+- `test/auth-service-tls.test.js` checks that only the pinned certificate is trusted.
+- `test/embedded-auth.test.js` checks the fallback to Node's own sign-in when no binary is there. With `AUTH_SERVICE_BINARY` set to the native binary (or a `.jar`), it starts the real service inside the API and signs a member up, in and out.
+- The other API tests use Node's own sign-in, cookies and CSRF.
+
+## Native binary
+
+```bash
+cd backend-springboot
+mvn -B -Pnative,linux-static -DskipTests native:compile    # GraalVM 25 with musl; about 8 GB of memory
+```
+
+CI builds it on GitHub's runners in about 4 minutes; a local Docker with 8 GB ran out of memory. To try a binary locally, download one from the `auth-service-builds` release and run the embedded test inside Linux with `AUTH_SERVICE_BINARY` pointing at it.
 
 ## Browser tests
 

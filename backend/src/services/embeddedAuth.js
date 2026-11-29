@@ -61,11 +61,16 @@ function settings() {
   };
 }
 
-/** The command: the native binary itself, or `java -jar` for a .jar (handy on a developer's machine). */
+/**
+ * The command: the native binary itself, or `java -jar` for a .jar (handy on a developer's machine). Addresses are
+ * looked up over IPv4 only: the database is reached over IPv4, and the binary's own resolver (musl) fails a whole
+ * lookup when a DNS server answers the unused IPv6 half with an error (seen with some resolvers).
+ */
 function command() {
   const heap = process.env.AUTH_SERVICE_HEAP || '160m';
-  if (env.authServiceBinary.endsWith('.jar')) return ['java', ['-Xss512k', '-XX:+UseSerialGC', `-Xmx${heap}`, '-jar', env.authServiceBinary]];
-  return [env.authServiceBinary, [`-Xmx${heap}`]];
+  const options = [`-Xmx${heap}`, '-Djava.net.preferIPv4Stack=true'];
+  if (env.authServiceBinary.endsWith('.jar')) return ['java', ['-Xss512k', '-XX:+UseSerialGC', ...options, '-jar', env.authServiceBinary]];
+  return [env.authServiceBinary, options];
 }
 
 function launch() {

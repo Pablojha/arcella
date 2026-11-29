@@ -12,8 +12,9 @@ Each part of Arcella reads its settings from the environment. The `.env.example`
 
 | Mode | Set | Who checks passwords |
 |---|---|---|
-| Node's own sign-in (today's live site) | `AUTH_SERVICE_URL` empty | Node, with HS256 cookie sessions for 30 days |
-| Auth service | `AUTH_SERVICE_URL` and `INTERNAL_AUTH_SECRET` in the API; the same secret, `MONGODB_URI` and `JWT_PRIVATE_KEY` in the service | The Spring Boot service, with 10-minute sessions, refresh tokens and Google sign-in |
+| Auth service inside the API (production default) | Nothing: `NODE_ENV=production` turns it on, and the API passes the service its settings. `AUTH_SERVICE_EMBEDDED=true` turns it on elsewhere, `false` turns it off. | The Spring Boot service, with 10-minute sessions, refresh tokens and Google sign-in |
+| Auth service on its own server | `AUTH_SERVICE_URL` and `INTERNAL_AUTH_SECRET` in the API; the same secret, `MONGODB_URI` and `JWT_PRIVATE_KEY` in the service | The Spring Boot service |
+| Node's own sign-in (development default, and the fallback) | Neither of the above | Node, with HS256 cookie sessions for 30 days |
 
 ## Auth service variables
 
@@ -35,10 +36,15 @@ Each part of Arcella reads its settings from the environment. The `.env.example`
 
 | Variable | Notes |
 |---|---|
-| `AUTH_SERVICE_URL` | For example `http://localhost:8081`. Empty means Node's own sign-in. |
+| `AUTH_SERVICE_EMBEDDED` | Runs the auth service inside the API (`backend/src/services/embeddedAuth.js`). Default `true` in production, `false` elsewhere. |
+| `AUTH_SERVICE_BINARY` | The service's executable for that mode. Default `backend/bin/arcella-auth`, which `npm install` downloads in production; a `.jar` runs with `java`. |
+| `AUTH_SERVICE_PORT`, `AUTH_SERVICE_HEAP` | Where it listens on `127.0.0.1` (default `8081`) and its memory cap (default `160m`) |
+| `AUTH_SERVICE_FETCH_WAIT_MIN` | How long `npm install` waits for CI to publish the binary (default 25 minutes) |
+| `AUTH_SERVICE_URL` | A service on its own server, for example `https://<server>:8443`. Overrides the mode above. |
 | `AUTH_SERVICE_CA` | The service's own certificate (PEM, newlines may be written as `\n`) when no public authority signed it, as on the Oracle VM. Only that certificate is then trusted. |
 | `INTERNAL_AUTH_SECRET` | The API won't start with a URL but no secret of 32+ characters |
 | `GOOGLE_SIGN_IN` | `true` shows "Continue with Google" |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | With the service inside the API, set these on the API and it passes them on. The redirect URI defaults to the site's `/api/auth/google/callback`. |
 | `TRUST_PROXY` | Proxy hops in front of the API. Default `2` in production (Vercel's `/api`, then Render), `1` otherwise. Rate limits and the device list rely on it. |
 | `LOG_REQUESTS` | `1` logs one JSON line per request outside production |
 

@@ -70,16 +70,18 @@ Started 3 November 2026 from tag `v1.0-pre-hardening` (the live version before t
 - [x] Cleanup pass: shared helpers for actions with toasts, private files, firm access and tests (no behaviour change)
 - [ ] M9 Premium (**blocked on the owner:** payment provider and business details)
 
-## Auth service (branch `auth-service`, plan: docs/DEPLOYMENT_GUIDE.md)
+## Auth service (plan: docs/DEPLOYMENT_GUIDE.md)
 
 - [x] Spring Boot auth service: registration, verification, login, lockout, reset, sessions and refresh rotation, two-factor, Google OpenID Connect, audit
 - [x] Node as the front door: HttpOnly cookies, CSRF, signed internal calls, both sign-in modes
 - [x] Website: cookies, refresh, Google buttons, set a first password, sign out everywhere
 - [x] Tests: Spring, API, and browser in both modes, with a fake Google; CI job for the service
 - [x] Released with the merge: Vercel `VITE_API_URL=/` and `VITE_SOCKET_URL`, two trusted proxies in production; uploads up to 30 MB reach the API through the rewrite
-- [ ] Host the service on a free plan and choose the host (owner)
-- [ ] Google OAuth client (owner's Google Cloud account)
-- [ ] Android app: Capacitor native cookies before the first build
+- [x] Hosting: inside the API's Render service as a native binary (GraalVM, built and tested by CI); no other host or cost
+- [x] Android app: Capacitor native HTTP and cookies, CSRF token from /api/auth/csrf
+- [ ] Google OAuth client (owner's Google Cloud account), then GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_SIGN_IN=true on Render
+- [ ] Email codes: SMTP (for example a Gmail app password) on Render
+- [ ] Android app: try sign-in on a device
 
 ## Deploy
 - [x] Pushed and verified: Render live, Vercel live, CI green (API tests, website build, Playwright), and a live smoke test of every public page (no console errors, nothing blocked by the CSP)

@@ -1,9 +1,9 @@
 # Changelog
 
-## November 2026: the auth service (on the `auth-service` branch, not released yet)
+## November 2026: the auth service
 
-- **Sessions in HttpOnly cookies** with CSRF protection, instead of `localStorage`. Real-time connections use short tickets.
-- **The auth service** (`backend-springboot/`, Spring Boot 4) can take over sign-in when `AUTH_SERVICE_URL` is set:
+- **Sessions in HttpOnly cookies** with CSRF protection, instead of `localStorage` (released 29 November). Real-time connections use short tickets.
+- **The auth service** (`backend-springboot/`, Spring Boot 4) runs sign-in, inside the API's own server as a native binary that listens only on `127.0.0.1`. It needs no other host and costs nothing extra. Sessions from before the switch keep working, so nobody is signed out. It brings:
   - 10-minute sessions with rotating refresh tokens, "Sign out everywhere", and a stricter password policy (10+ characters, common and breached passwords refused);
   - an audit trail of every account event.
   - Node signs every call to it, and it reads the same accounts, so passwords and two-factor carry over.

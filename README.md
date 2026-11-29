@@ -10,7 +10,7 @@ Live at **[arcella-seven.vercel.app](https://arcella-seven.vercel.app)**.
 | --- | --- | --- |
 | `backend/` | Node.js, Express 5, MongoDB (Mongoose), Socket.IO, JWT, Argon2id, zod 4, multer, Cloudinary, Web Push | Render (`render.yaml`) |
 | `frontend/` | React 19, Vite, Tailwind CSS 4, Framer Motion, React Router, axios, lucide-react | Vercel (`vercel.json`) |
-| `backend-springboot/` | Spring Boot 4, Java 21, Spring Security, MongoDB, RS256 JWT, Argon2id, Google OpenID Connect: the auth service, used when the API's `AUTH_SERVICE_URL` is set ([README](backend-springboot/README.md)) | Not deployed yet ([cutover plan](docs/DEPLOYMENT_GUIDE.md)) |
+| `backend-springboot/` | Spring Boot 4, Java 21, Spring Security, MongoDB, RS256 JWT, Argon2id, Google OpenID Connect: the auth service, used when the API's `AUTH_SERVICE_URL` is set ([README](backend-springboot/README.md)) | Inside the API on Render, as a native binary on `127.0.0.1` ([how](docs/DEPLOYMENT_GUIDE.md)) |
 | `e2e/` | Playwright with axe-core | GitHub Actions (`.github/workflows/ci.yml`) |
 
 More documentation: [SECURITY.md](SECURITY.md) (security model and incident steps), [docs/API.md](docs/API.md) (endpoints), [docs/AUTHENTICATION_FLOW.md](docs/AUTHENTICATION_FLOW.md) and [docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md) (sign-in, sessions and the auth service), [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md), [docs/COMPLIANCE.md](docs/COMPLIANCE.md) (legal and compliance status), [CHANGELOG.md](CHANGELOG.md), [docs/AUDIT.md](docs/AUDIT.md) (the November 2026 audit), [docs/ROADMAP.md](docs/ROADMAP.md) (the plan towards a full professional network) and [APP.md](APP.md) (Android app).

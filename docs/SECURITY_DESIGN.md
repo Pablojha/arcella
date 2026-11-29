@@ -8,7 +8,8 @@ This covers sign-in, sessions and the service boundary. Platform-wide controls (
 |---|---|
 | Browser → Node | HttpOnly session cookies (no token is ever readable by JavaScript). CSRF double submit on every change. SameSite cookies. CORS allow-list with credentials. Rate limits per IP (sign-in steps) and per account (writes). |
 | Node → auth service | Every request is signed with HMAC-SHA256 over the time, method, path with query, and body hash, under a 32+ character shared secret. Signatures older than 60 seconds are refused, and a changed body breaks the signature. Calls time out after 5 seconds. Service errors become a generic message for members. |
-| Auth service → the internet | Nothing is public except health probes, which show only `UP` or `DOWN`. Google sign-in runs entirely server-to-server; the browser only ever talks to Node. |
+| Auth service → the internet | In production the service runs inside the API's server and listens on `127.0.0.1` only, so it has no public address at all (`backend/src/services/embeddedAuth.js`). It receives only the settings it needs, never the API's own secrets. Its shared secret and signing key are made fresh at each start and kept in memory. Run on its own server, only health probes are public, and they show just `UP` or `DOWN`. Google sign-in runs server to server; the browser only ever talks to Node. |
+| The binary itself | Built by GitHub Actions from the repository's source and tested inside the API before it is published. The API downloads the build named by its own source's hash and checks its SHA-256 before running it. A missing or mismatched binary fails the install, so the running version stays. |
 | Auth service → Google | Fixed HTTPS endpoints from configuration (no member-supplied URLs, so no SSRF). The client secret and PKCE verifier never leave the service. |
 
 ## Credentials
@@ -27,6 +28,7 @@ This covers sign-in, sessions and the service boundary. Platform-wide controls (
 
 - **Access token:** RS256, 10 minutes, audience `arcella-api`, claims limited to the member id and device. Roles aren't in the token; Node reads them from the database on each request.
 - **Instant revocation:** each request also checks that the device record exists and the token is newer than the last password change.
+- **Sessions from before the switch:** Node's own device-bound sessions (signed with the API's secret) stay valid until they expire, so turning the service on signs nobody out. Sessions without a device, and tickets, never pass as sessions.
 - **Refresh token:**
   - 256 random bits, stored as a SHA-256 hash;
   - in an HttpOnly, SameSite Strict cookie sent only to `/api/auth`;
