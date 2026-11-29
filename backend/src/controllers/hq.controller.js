@@ -18,7 +18,7 @@ import { ApiError, found } from '../utils/errors.js';
 import { paginate } from '../utils/query.js';
 import { same } from '../utils/shape.js';
 
-const PERSON = [{ path: 'user', select: `${CARD} email` }, { path: 'manager', select: 'user title', populate: { path: 'user', select: CARD } }];
+const PERSON = [{ path: 'user', select: CARD }, { path: 'manager', select: 'user title', populate: { path: 'user', select: CARD } }];
 const departmentOf = (key) => found(DEPARTMENTS.find((department) => department.key === key), 'Department');
 const headsOf = (employee, key) => employee?.departments.some((each) => each.department === key && each.level === 'head');
 

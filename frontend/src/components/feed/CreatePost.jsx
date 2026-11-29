@@ -34,6 +34,7 @@ export default function CreatePost({ open, onClose, onCreated, college, firm, co
   const [images, setImages] = useState([]);
   const [video, setVideo] = useState(null);
   const [important, setImportant] = useState(false);
+  const [visibility, setVisibility] = useState('everyone');
   const [busy, setBusy] = useState(false);
   const audience = college
     ? 'Everyone in your college group will be notified.'
@@ -53,7 +54,7 @@ export default function CreatePost({ open, onClose, onCreated, college, firm, co
     try {
       // The first photo's shape lets the feed size the post before its photos load.
       const aspect = images[0] && (await aspectOf(images[0]));
-      const post = await api.post('/posts', toFormData({ text, college, firm: firm?._id, community: community?._id, images, video, important: important || undefined, aspect }), upload.config);
+      const post = await api.post('/posts', toFormData({ text, college, firm: firm?._id, community: community?._id, audience: college || firm || community ? undefined : visibility, images, video, important: important || undefined, aspect }), upload.config);
       onCreated(post);
       setText('');
       setImages([]);
@@ -95,9 +96,15 @@ export default function CreatePost({ open, onClose, onCreated, college, firm, co
           <Avatar user={user} size={42} />
           <div className="min-w-0">
             <p className="truncate font-medium">{firm ? `${firm.name} · by ${user.name}` : community ? `${user.name} in ${community.name}` : user.name}</p>
-            <p className="text-xs text-muted">{college ? 'Only verified members of your college will see this' : firm ? 'Visible to everyone, and in the feeds of the firm’s followers' : community ? 'Visible to everyone, and in the feeds of the community’s members' : 'Visible to everyone on Arcella'}</p>
+            <p className="text-xs text-muted">{college ? 'Only verified members of your college will see this' : firm ? 'Visible to everyone, and in the feeds of the firm’s followers' : community ? 'Visible to everyone, and in the feeds of the community’s members' : visibility === 'connections' ? 'Only your connections will see this' : 'Visible to everyone on Arcella'}</p>
           </div>
         </div>
+        {!college && !firm && !community && (
+          <select value={visibility} onChange={(event) => setVisibility(event.target.value)} aria-label="Who can see this" className="input h-10 w-auto">
+            <option value="everyone">Everyone on Arcella</option>
+            <option value="connections">Connections only</option>
+          </select>
+        )}
         <textarea value={text} onChange={(event) => setText(event.target.value)} rows={5} maxLength={3000} placeholder="Share a sketch, a site visit, a jury moment…" className={`input resize-none ${important ? 'border-alert' : ''}`} />
         {text.trim().length > 10 && (
           <AiButton request={() => api.post('/ai/improve', { kind: 'post', draft: text })} onResult={({ text: better }) => setText(better.slice(0, 3000))}>

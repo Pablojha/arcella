@@ -21,6 +21,9 @@ const fromUser = (user) => ({
   skills: user.skills ?? [],
   experience: (user.experience ?? []).map((item) => ({ ...item, key: item._id })),
   languages: user.languages ?? [],
+  achievements: user.achievements ?? [],
+  interests: user.interests ?? [],
+  profileVisibility: user.profileVisibility ?? 'members',
   certifications: (user.certifications ?? []).map(({ _id, ...item }) => ({ ...item, key: _id })),
   contact: { phone: user.contact?.phone ?? '', emailVisibility: user.contact?.emailVisibility ?? 'nobody', phoneVisibility: user.contact?.phoneVisibility ?? 'nobody' },
 });
@@ -95,6 +98,18 @@ export default function EditProfile({ open, onClose, onSaved }) {
         </Field>
         <Field as="div" label="Languages">
           <TagInput value={form.languages} onChange={set('languages')} suggestions={['English', 'Hindi', 'Marathi', 'Gujarati', 'Tamil', 'Bengali']} max={10} placeholder="English, Hindi…" />
+        </Field>
+        <Field as="div" label="Interests">
+          <TagInput value={form.interests} onChange={set('interests')} suggestions={['Housing', 'Conservation', 'Parametric design', 'Urbanism', 'Sustainability']} max={15} placeholder="Housing, brick…" />
+        </Field>
+        <Field as="div" label="Achievements" hint="Prizes, publications, scholarships: one per line, up to 10">
+          <TagInput value={form.achievements} onChange={set('achievements')} max={10} placeholder="NASA trophy 2025, first prize" />
+        </Field>
+        <Field label="Who sees your full profile" hint="Everyone else sees only your name, photo and headline">
+          <select value={form.profileVisibility} onChange={(event) => set('profileVisibility')(event.target.value)} className="input">
+            <option value="members">Every Arcella member</option>
+            <option value="connections">Only my connections</option>
+          </select>
         </Field>
         <Field as="div" label="Certifications">
           <CertificationsEditor value={form.certifications} onChange={set('certifications')} />

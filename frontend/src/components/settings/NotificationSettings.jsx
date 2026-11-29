@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../lib/api';
@@ -15,18 +14,19 @@ const GROUPS = [
   ['mentoring', 'Mentoring sessions'],
 ];
 
+/** Reads the live profile (not a copy taken when the page opened), so a fresher one from the server always shows. */
 export default function NotificationSettings() {
   const { user, setUser } = useAuth();
   const toast = useToast();
-  const [off, setOff] = useState(user.notificationsOff ?? []);
+  const off = user.notificationsOff ?? [];
 
   const toggle = async (group, on) => {
     const next = on ? off.filter((item) => item !== group) : [...off, group];
-    setOff(next);
+    setUser({ ...user, notificationsOff: next });
     try {
       setUser((await api.put('/users/me/notifications', { off: next })).user);
     } catch (error) {
-      setOff(off);
+      setUser(user);
       toast.error(error.message);
     }
   };

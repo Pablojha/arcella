@@ -19,7 +19,14 @@ Order (decided 29 November 2026): Phase 1, then communities (Phase 8), then Phas
   - [x] The owner picks moderators. Moderators edit the description and rules, remove posts and comments, remove members (who can still read but not rejoin, post, comment or like) and let them back. They see insights.
   - [x] Communities can be reported to Arcella's staff and found in search. Deleting one removes its posts. An owner who deletes their account hands over to a moderator.
   - [x] Tests: an API test covering each rule, and a browser test (create, join, post, remove a member) with an accessibility scan.
-- [ ] Phase 8b: the other public gaps (connections-only posts, save collections, recommendations, announcements, ranking)
+- [x] **Phase 8b: the other public gaps**
+  - [x] Connections-only posts (not repostable, mentions only reach connections) and connections-only profiles (strangers see the name card).
+  - [x] A "Top" feed ranked by a formula shown to members: likes, comments ×2 and reposts ×3 over the post's age.
+  - [x] Recommendations from connections, shown once approved; achievements and interests on profiles.
+  - [x] Private collections of saved posts.
+  - [x] Announcements from HQ (`announcements:send`): a banner on Home and a notification for every member, until they end.
+  - [x] Account deletion and data export cover the new records.
+  - [x] Tests: an API test of every rule and a browser test of the member journeys.
 - [x] **Phase 2: HQ core**
   - [x] Command centre: 17 figures in five groups. Each shows its window, source and formula; retention and DAU/MAU wait for enough history, and availability says no monitor is connected. Never invented.
   - [x] People: the directory (active, invited, offboarded). Invite an existing account by email; they accept or decline in HQ. Change title, departments with level, manager and permissions. You can only grant what you hold, never on your own record, and never site roles. Offboard with a reason, which ends access and staff role and signs out every device. Recent actions are shown to the person and to managers.
@@ -50,7 +57,12 @@ Order (decided 29 November 2026): Phase 1, then communities (Phase 8), then Phas
   - [x] Department figures on each department's page, each with its formula, window and source: first response and time to close (Support), time to decide a report and appeals overturned (Trust), members contributing (Community), activation (Growth), qualified pipeline and partnerships signed (Partnerships), applications reaching an offer (Careers), time to recover and change failure rate (Engineering), backlog and releases (Product), expenses paid and awaiting and high-impact risks (Finance).
   - [x] Shown to the department and to `analytics:read`; money figures only to Finance and `finance:manage`. No figure measures one person's output.
   - [x] Tests: an API test (field checks, pipeline moves, independent approval, department figures and who sees them) and the browser founder journey (expense refused to its opener, approved by the other founder, paid, counted in Finance).
-- [ ] Phase 9: quality and release
+- [x] **Phase 9: quality and release**
+  - [x] Security review: sign-in emails removed from the HQ directory. A security test covers sessions, injection, escalation, records and bursts.
+  - [x] Accessibility: WCAG 2.2 AA scans on the command centre, engineering, communities and the existing pages, on desktop and phone.
+  - [x] Performance: indexes behind every new list; HQ lazy-loaded (10.6 kB gzip); scaling steps in [ARCELLA_SCALING.md](ARCELLA_SCALING.md).
+  - [x] Release: [ARCELLA_RELEASE_CHECKLIST.md](ARCELLA_RELEASE_CHECKLIST.md) (free backup, deploy checks, rollback) and [ARCELLA_PRODUCTION_READINESS.md](ARCELLA_PRODUCTION_READINESS.md).
+  - [ ] **Merge `hq` into `main` (deploys): waiting for the owner's approval.**
 
 ## Phase 1 report
 

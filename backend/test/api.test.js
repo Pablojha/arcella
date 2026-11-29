@@ -1483,6 +1483,54 @@ test('keeps connections-only posts and profiles to connections, ranks a Top feed
   await call('GET', '/api-that-does-not-exist', { status: 404 });
 });
 
+test('refuses forged sessions, injected operators, privilege escalation and other people’s records, and limits bursts', async () => {
+  const { default: jwt } = await import('jsonwebtoken');
+  const { _codeAt } = await import('../src/services/totp.js');
+  const { admin, asha } = people;
+  const quinn = await join('quintus', 'Quinn Rao', 'student');
+
+  // Sessions: a token signed with another secret, or with no algorithm, is refused everywhere.
+  const forged = jwt.sign({ id: admin.user._id, sid: 'x' }, 'not-the-secret');
+  const unsigned = `${Buffer.from('{"alg":"none","typ":"JWT"}').toString('base64url')}.${Buffer.from(JSON.stringify({ id: admin.user._id })).toString('base64url')}.`;
+  for (const token of [forged, unsigned, 'garbage']) {
+    await call('GET', '/hq/v1/me', { token, status: 401 });
+    await call('GET', '/admin/users', { token, status: 401 });
+  }
+
+  // Input: query operators and unknown fields never reach the database.
+  await call('POST', '/auth/login', { body: { email: { $ne: null }, password: { $ne: null } }, status: 400 });
+  await call('POST', '/hq/v1/employees/invite', { token: admin.token, body: { email: { $gt: '' }, title: 'X', department: 'support', level: 'member' }, status: 400 });
+  const injected = await call('POST', '/hq/v1/cases', { token: admin.token, body: { type: 'risk', title: 'Sneaky', fields: { likelihood: 'low', impact: 'low', $where: 'sleep(1000)' } }, status: 400 });
+  assert.equal(injected.message, 'Those details are not part of this kind of case');
+
+  // Escalation: a support employee can't flip switches, decide role approvals, change roles or edit employees.
+  await call('PATCH', `/admin/users/${quinn.user._id}/role`, { token: admin.token, body: { role: 'support' } });
+  const { secret } = await call('POST', '/auth/2fa/setup', { token: quinn.token });
+  await call('POST', '/auth/2fa/enable', { token: quinn.token, body: { code: _codeAt(secret, Math.floor(Date.now() / 30_000)) } });
+  const { employee } = await call('GET', '/hq/v1/me', { token: quinn.token });
+  await call('PUT', '/hq/v1/flags/communities_paused', { token: quinn.token, body: { enabled: true }, status: 403 });
+  await call('PATCH', `/admin/users/${asha.user._id}/role`, { token: quinn.token, body: { role: 'moderator' }, status: 403 });
+  await call('PATCH', `/hq/v1/employees/${employee._id}`, { token: quinn.token, body: { permissions: ['employees:manage'] }, status: 403 });
+  await call('GET', '/hq/v1/engineering', { token: quinn.token, status: 403 });
+  await call('GET', '/hq/v1/overview', { token: quinn.token, status: 403 });
+  const { items: approvals } = await call('GET', '/hq/v1/approvals', { token: quinn.token });
+  assert.equal(approvals.some((item) => item.canDecide), false);
+
+  // Records: other members' collections and recommendations, and finance details, stay out of reach.
+  const own = await call('POST', '/collections', { token: asha.token, body: { name: 'Private' } });
+  await call('DELETE', `/collections/${own._id}`, { token: quinn.token, status: 404 });
+  await call('PUT', `/collections/${own._id}/posts/${own._id}`, { token: quinn.token, status: 404 });
+  const directory = await call('GET', '/hq/v1/employees?limit=50', { token: quinn.token });
+  assert.equal(JSON.stringify(directory).includes('@test.arcella'), false, 'the directory never shows sign-in emails');
+  assert.equal('metrics' in (await call('GET', '/hq/v1/departments/finance', { token: quinn.token })), false);
+
+  // Bursts: more than 60 writes a minute from one account are refused for a while.
+  const target = (await call('POST', '/posts', { token: admin.token, form: { text: 'Rate limit target' } }))._id;
+  const answers = [];
+  for (let attempt = 0; attempt < 62; attempt += 1) answers.push((await fetch(`${base}/reports`, { method: 'POST', headers: { Authorization: `Bearer ${quinn.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'post', target, reason: 'spam' }) })).status);
+  assert.ok(answers.includes(429), 'a burst of writes is limited');
+});
+
 test('searches people, projects, jobs, firms, communities and questions in one go', async () => {
   const result = await call('GET', '/search?q=bilal', { token: people.asha.token });
   assert.equal(result.people[0].name, 'Bilal Khan');

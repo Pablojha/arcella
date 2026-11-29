@@ -41,8 +41,28 @@ This audit reviews the code at `21754fe`. The earlier audit ([AUDIT.md](AUDIT.md
 | S9 | Ops | **The saved Render API token has expired.** | The owner signs in again by device code; never paste the token. |
 | S10 ✅ | Ops | **Rewritten git history isn't pushed.** The local `main` has the cleaned history without Claude co-author lines, and GitHub still has the old one. | The owner runs `git push --force-with-lease=main:08e71eb origin main`. |
 
-## Rules HQ will follow
+## Verified by tests
 
-- Every HQ route checks `auth`, then `staff` (an active `Employee` record and 2FA), then `can(permission)`, then a resource scope: department or assignee.
-- Each employee gets an explicit permission list. A department head can grant only permissions their department owns, never their own.
+The API suite's security test covers:
+
+- Forged, unsigned and malformed tokens.
+- Operator injection in sign-in and HQ forms, and unknown fields in case details.
+- A support employee trying to flip switches, change roles, grant themselves permissions or open admin-only pages.
+- Other members' collections.
+- Sign-in emails kept out of the HQ directory.
+- Finance figures hidden outside Finance.
+- Burst limits.
+
+Elsewhere in the suite:
+
+- Two-factor sign-in is required for HQ.
+- Grants are limited to what the granter holds.
+- Nobody decides their own approval or appeal.
+- Cases are invisible outside their department and permissions.
+- Incidents only move forward and can't be deleted.
+
+## Rules HQ follows
+
+- Every HQ route checks `auth`, then `staff` (an active `Employee` record and 2FA), then `can(permission)`, then a resource scope (a case's type and department).
+- Each employee gets an explicit permission list on top of their site role. Granters can give only permissions they hold, never on their own record, and sensitive ones need a second person.
 - No master password, bypass or hidden account. The only bootstrap remains `ADMIN_EMAIL`, proven by code.

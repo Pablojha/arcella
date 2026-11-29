@@ -125,6 +125,14 @@ Connect to the API origin with `auth: { token }`. Each socket joins its member's
 | PUT | `/api/firms/:id/admins/:userId` | the firm's owner or a site admin | make a team member a firm admin (they're notified) |
 | DELETE | `/api/firms/:id/admins/:userId` | the firm's owner or a site admin | remove a firm admin |
 | POST | `/api/firms/:id/work` | member | "I work here" (self-declared, so it grants no hiring rights) |
+| GET | `/api/announcements/current` | member | the newest announcement that hasn't ended, or null |
+| GET | `/api/users/:id/recommendations` | member | shown recommendations (the profile's owner also sees pending and hidden ones) |
+| POST | `/api/users/:id/recommendations` | a connection | write or rewrite yours (`relationship`, `text`); it waits for the recipient |
+| PATCH | `/api/recommendations/:id` | its recipient | `status` `shown` or `hidden` |
+| DELETE | `/api/recommendations/:id` | its author | take it back |
+| GET · POST | `/api/collections` | member | your collections of saved posts (up to 30); create one by `name` |
+| DELETE | `/api/collections/:id` | its owner | delete it (the posts stay saved) |
+| PUT | `/api/collections/:id/posts/:postId` | its owner | add a post (saving it) or take it out |
 | GET | `/api/communities` | member | communities (`q`, `topic`, `mine` = joined), each with `membersCount` and `joined` |
 | POST | `/api/communities` | member | create one (`name`, `topic`, `about`, up to 10 `rules`); the creator owns it |
 | GET | `/api/communities/:slug` | member | one community with owner, moderators and rules; `joined`, `isOwner`, `moderates`, `banned`, and `stats` for moderators |
@@ -243,6 +251,8 @@ Connect to the API origin with `auth: { token }`. Each socket joins its member's
 | POST | `/api/hq/v1/incidents/:id/timeline` | HQ · `incidents:manage` | add an `update`, `action` or `communication` |
 | GET | `/api/hq/v1/engineering` | HQ · `system:read` | API uptime and memory, database ping, event counts, recent commits and checks on GitHub (`GITHUB_REPO`), and what isn't connected |
 | GET | `/api/hq/v1/flags` · PUT `/:key` | HQ · `system:read` / `flags:manage` | switches (`signups_paused` needs approval; `communities_paused`) |
+| GET · POST | `/api/hq/v1/announcements` | HQ · `announcements:send` | list; send one to every member (`title`, `body`, `link` inside Arcella, `until`): a banner and a notification each |
+| POST | `/api/hq/v1/announcements/:id/end` | HQ · `announcements:send` | end it now |
 | POST | `/api/hq/v1/employees/:id/offboard` | HQ · `employees:manage` | with a `reason`: ends HQ access and grants, removes any site role below yours, signs out every device |
 
 ## Roles

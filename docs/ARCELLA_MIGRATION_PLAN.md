@@ -6,7 +6,7 @@ The principle: **additive only.** No collection is dropped, no field removed or 
 
 | Step | Change | How | Reversible |
 |---|---|---|---|
-| 1 | New collections (`DailyActive`, `Department`, `Employee`, `Case`, `Approval`, `Incident`, `FeatureFlag`, `DomainEvent`) | Created by Mongoose on first write; indexes built by `syncIndexes` at start, like today | Yes: unused collections can be dropped |
+| 1 | New collections (`DailyActive`, `Department`, `Employee`, `Case`, `Approval`, `Incident`, `FeatureFlag`, `DomainEvent`, `Community`, `Recommendation`, `Collection`, `Announcement`) and optional fields (`Post.community`, `Post.audience`, `User.achievements`, `User.interests`, `User.profileVisibility`, `Report.author`) | Created by Mongoose on first write; indexes built by `syncIndexes` at start, like today | Yes: unused collections can be dropped |
 | 2 | The ten departments | Defined in code (`config/hq.js`), so no seeding is needed | Yes |
 | 3–4 | Employee records for the founder and existing staff | Created the first time each one uses a staff route: super admins as head of the Executive Office, the other roles in their own department, with no extra permissions, so nobody gains or loses access | Yes |
 | 5 | Optional `Report.author` | Set when content is removed from now on; absent on older reports | Yes |

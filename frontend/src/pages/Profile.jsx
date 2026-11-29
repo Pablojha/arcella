@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Ban, Camera, Check, Flag, MessageCircle, FolderPlus, GraduationCap, HandHeart, Link as LinkIcon, MapPin, Pencil, Rss, UserRoundX, Users } from 'lucide-react';
+import { Ban, Camera, Check, Flag, FolderPlus, GraduationCap, HandHeart, Link as LinkIcon, Lock, MapPin, MessageCircle, Pencil, Rss, UserRoundX, Users } from 'lucide-react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import PostCard from '../components/feed/PostCard';
 import RequestSession from '../components/mentors/RequestSession';
 import ConnectButton from '../components/network/ConnectButton';
 import ProjectCard from '../components/portfolio/ProjectCard';
 import EditProfile from '../components/profile/EditProfile';
+import Recommendations from '../components/profile/Recommendations';
 import Education from '../components/profile/Education';
 import OwnerPanel from '../components/profile/OwnerPanel';
 import ReportSheet from '../components/ReportSheet';
@@ -34,6 +35,7 @@ const TABS = [
   { value: 'about', label: 'About' },
   { value: 'portfolio', label: 'Portfolio' },
   { value: 'activity', label: 'Activity' },
+  { value: 'recommendations', label: 'Recommendations' },
 ];
 
 function TagList({ title, items }) {
@@ -53,7 +55,7 @@ function TagList({ title, items }) {
 }
 
 function About({ person, own, contactInfo = {} }) {
-  const empty = !person.bio && !person.software?.length && !person.skills?.length && !person.experience?.length && !person.memberships?.length && !person.languages?.length && !person.certifications?.length;
+  const empty = !person.achievements?.length && !person.interests?.length && !person.bio && !person.software?.length && !person.skills?.length && !person.experience?.length && !person.memberships?.length && !person.languages?.length && !person.certifications?.length;
   if (empty && !own) return <EmptyState icon={Pencil} title="Nothing here yet" text="This member hasn't filled in their profile." />;
   return (
     <div className="card space-y-6 p-4 md:p-6">
@@ -63,6 +65,17 @@ function About({ person, own, contactInfo = {} }) {
       <TagList title="Software" items={person.software} />
       <TagList title="Skills" items={person.skills} />
       <TagList title="Languages" items={person.languages} />
+      <TagList title="Interests" items={person.interests} />
+      {person.achievements?.length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-muted">Achievements</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            {person.achievements.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {person.certifications?.length > 0 && (
         <div>
           <h3 className="mb-2 text-sm font-semibold text-muted">Certifications</h3>
@@ -303,9 +316,14 @@ export default function Profile() {
       </section>
 
       <Tabs tabs={TABS} value={tab} onChange={(value) => setParams({ tab: value }, { replace: true })} />
-      {tab === 'about' && <About person={person} own={own} contactInfo={data.contactInfo} />}
-      {tab === 'portfolio' && <Portfolio person={person} own={own} />}
-      {tab === 'activity' && <Activity person={person} />}
+      {data.limited ? (
+        <EmptyState icon={Lock} title={`Only ${person.name.split(' ')[0]}'s connections see their full profile`} text="Connect to see their education, experience, portfolio and posts." />
+      ) : (
+        tab === 'about' && <About person={person} own={own} contactInfo={data.contactInfo} />
+      )}
+      {!data.limited && tab === 'portfolio' && <Portfolio person={person} own={own} />}
+      {!data.limited && tab === 'activity' && <Activity person={person} />}
+      {!data.limited && tab === 'recommendations' && <Recommendations person={person} own={own} connected={data.status === 'connected'} />}
 
       {own && <EditProfile open={editing} onClose={() => setEditing(false)} onSaved={(updated) => setData((current) => ({ ...current, user: updated }))} />}
       <RequestSession mentor={requesting} onClose={() => setRequesting(null)} />

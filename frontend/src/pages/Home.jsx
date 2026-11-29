@@ -4,6 +4,7 @@ import { Image, Newspaper, Plus, WifiOff } from 'lucide-react';
 import CreatePost from '../components/feed/CreatePost';
 import PostCard from '../components/feed/PostCard';
 import StoriesBar from '../components/feed/StoriesBar';
+import Announcement from '../components/home/Announcement';
 import ProfileCard from '../components/home/ProfileCard';
 import ProfileStrength from '../components/home/ProfileStrength';
 import Suggestions from '../components/home/Suggestions';
@@ -24,6 +25,7 @@ import { useTitle } from '../hooks/useTitle';
 const SCOPES = [
   { value: 'all', label: 'For you' },
   { value: 'network', label: 'My network' },
+  { value: 'top', label: 'Top' },
 ];
 
 export default function Home() {
@@ -45,6 +47,7 @@ export default function Home() {
 
       <PullToRefresh onRefresh={feed.reload}>
         <section className="mx-auto w-full min-w-0 max-w-[470px] space-y-4">
+          <Announcement />
           <StoriesBar composerOpen={addingStory} onComposerOpen={setAddingStory} />
           <ProfileStrength />
           <button type="button" onClick={() => setComposing(true)} className="card hidden w-full items-center gap-3 p-3 text-left transition hover:border-ink/25 md:flex">
@@ -53,6 +56,7 @@ export default function Home() {
             <Image size={20} className="mr-2 text-brand" />
           </button>
           <Tabs tabs={SCOPES} value={scope} onChange={setScope} />
+          {scope === 'top' && <p className="text-xs text-muted">Posts from the last 7 days, ranked by likes, comments (counted twice) and reposts (three times), divided by how old they are, so newer posts rise and older ones fade.</p>}
           {feed.items.map((post, index) => (
             <Reveal key={post._id} index={index}>
               <PostCard post={post} onDeleted={(id) => hide((item) => item._id !== id)} onAuthorBlocked={(authorId) => hide((item) => item.author?._id !== authorId)} />

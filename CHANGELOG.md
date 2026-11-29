@@ -1,5 +1,15 @@
 # Changelog
 
+## November 2026: more for members (on the `hq` branch, not released yet)
+
+- **Connections only:** limit a post, or your whole profile, to your connections.
+- **Top** on Home ranks the last week's posts by likes, comments and reposts, newer ones first, and says how.
+- **Recommendations:** connections write them, and they show on your profile once you approve.
+- **Achievements and interests** on profiles.
+- **Collections:** sort saved posts into named groups from a post's ⋯ menu.
+- **Announcements** from the Arcella team appear on Home until you close them.
+- Fix: notification settings always show your saved choices, even right after the app opens with an older copy of your profile.
+
 ## November 2026: business operations and department figures (on the `hq` branch, not released yet)
 
 - **New case** in HQ Workflows: partnership leads through a pipeline from first contact to signed, feature requests, campaigns, onboarding and offboarding checklists, releases, risks, contracts and expenses, each with its own checked details.

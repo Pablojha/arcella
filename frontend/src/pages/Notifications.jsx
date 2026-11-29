@@ -45,6 +45,8 @@ const TYPES = {
   approval_requested: { icon: ShieldAlert, text: 'asked for your approval in HQ' },
   approval_decided: { icon: ShieldCheck, text: 'decided your request in HQ' },
   incident_opened: { icon: TriangleAlert, text: 'opened a serious incident' },
+  recommendation: { icon: MessageSquareText, text: 'wrote you a recommendation to approve' },
+  announcement: { icon: Bell, text: 'News from the Arcella team' },
   support_reply: { icon: LifeBuoy, text: 'The Arcella team replied to your request' },
   job_removed: { icon: CircleAlert, text: 'removed your job post' },
   firm_removed: { icon: CircleAlert, text: 'removed your firm page' },

@@ -14,25 +14,25 @@ No feature was found **Broken**, and none is **UI only**. No button in the app i
 | | College verification (email code or document review) | Tested | |
 | | Professional identity verification (firms) | Partial | Staff can verify firms; there's no request flow for a member to ask. |
 | Profiles | Photo, cover, headline, bio, skills, software, experience, education (several colleges), portfolio projects, certifications, languages, contact visibility, resume, profile views | Tested | |
-| | Achievements, professional interests | Missing | Small additions to `User`. |
-| | Public profile visibility (who can see the profile) | Missing | Profiles are visible to every signed-in member. Only contact details have visibility settings. |
+| | Achievements, professional interests | Tested | Added after the audit. |
+| | Public profile visibility (who can see the profile) | Tested | Every member, or connections only (others see the name card). |
 | Feed | Text, photos (HEIC converted), video, reposts and quotes, comments with replies, likes, saves, edit, hashtags, mentions, reports | Tested | |
 | | Questions and discussions; resource sharing | Tested | As separate Q&A and Resources sections, not post types. |
-| | Visibility controls per post | Partial | Posts are public or limited to a college group; there's no "connections only". |
-| | Ranking | Partial | Chronological ("For you" and "My network"), cursor-paginated. No relevance ranking. |
-| | Reactions beyond like | Missing | |
+| | Visibility controls per post | Tested | Everyone, connections only, or a college group. |
+| | Ranking | Tested | "Top": likes, comments ×2 and reposts ×3 over age, with the formula shown to members; "For you" and "My network" stay newest first. |
+| | Reactions beyond like | Missing | Not built: likes cover it, and more reaction types add little for this audience. |
 | Communities | Topic communities with rules, moderators, join and leave, community posts, member removal, insights, reports, search | Tested | Built after the audit (`/communities`, `/c/:slug`). Colleges stay the verified groups. |
 | Networking | Connections, follow, suggestions, search, alumni by college, firm pages, block | Tested | |
-| | Recommendations (endorsements) | Missing | |
+| | Recommendations | Tested | Written by connections, shown once the recipient approves. |
 | Visual | Stories, reels, project galleries with critiques, saved posts | Tested | |
-| | Named save collections | Missing | Saves are one flat list. |
+| | Named save collections | Tested | Private collections of saved posts. |
 | Careers | Jobs and internships, apply in the app with a resume, my applications, applicant pipeline, saved jobs, editing, filters, staff removal | Tested | |
 | | Job verification and fraud reports | Partial | Jobs can be reported (`job` report type) and removed; there's no "verified employer" check before posting. |
 | | Opportunity analytics | Partial | Application counts per job only. |
 | Events and learning | Events (site visit, webinar, workshop, jury, competition) with RSVP, mentorship, resources | Tested | |
-| | Professional announcements | Missing | The "Important" post flag is the nearest thing. |
+| | Announcements from the team | Tested | Sent from HQ: a banner on Home and a notification for every member. |
 | Notifications | In-app, push, real time; preference groups; per-type toggles | Tested | |
-| | Moderation-decision and system-announcement notifications | Missing | Removed content isn't announced to its author. |
+| | Moderation-decision and system-announcement notifications | Tested | Authors are told of removals and can appeal; announcements reach everyone. |
 | Messaging | 1:1 and college group chat, media, voice, GIFs, requests, delete, search | Tested | GIFs need `GIPHY_API_KEY`. |
 | Help | Help center, support tickets with replies, report a problem | Tested | |
 | AI | Writing help, resume feedback, job match | Incomplete | Built and tested against a stub; off until `ANTHROPIC_API_KEY` is set. |
@@ -49,7 +49,7 @@ No feature was found **Broken**, and none is **UI only**. No button in the app i
 | Support queue: answer, close | Tested | Statuses are open, answered and closed only; no assignment, priority, internal notes or SLA. |
 | Audit log of staff actions | Tested | Deleted after one year (TTL). |
 | Stats: totals and sign-ups per day | Tested | No DAU or MAU: `lastActiveAt` keeps only the latest time, with no history. |
-| Employees, departments, workflows, approvals, incidents, CRM, finance, feature flags, monitoring | Missing | All of HQ. |
+| Employees, departments, workflows, approvals, incidents, CRM, finance, feature flags, monitoring | Tested | Built in HQ phases 1–7 (see [ARCELLA_PROGRESS.md](ARCELLA_PROGRESS.md)). Monitoring shows only what can be measured. |
 
 ## Security concerns found
 

@@ -15,8 +15,11 @@ A push to `main` deploys the API (Render) and the website (Vercel). Use this lis
 ## After merging
 
 1. Wait for Render and Vercel to finish deploying, then check that `https://arcella-api-pablojha.onrender.com/api/health` answers `{"ok":true}`.
-2. Sign in on the website and open the pages the phase changed.
-3. Check Render's logs for errors from the start-up steps (for example the audit-log index rebuild).
+2. Check Render's logs for the start-up steps: "Opened N HQ cases for work that was already waiting" on the first HQ deploy, and no errors.
+3. Sign in on the website and open the pages the release changed. For the first HQ release:
+   - Turn on two-factor sign-in.
+   - Open More → Arcella HQ and check the command centre, Workflows, People and Departments.
+   - Check that a member account (not staff) gets "not found" at `/hq`.
 
 ## Rolling back
 

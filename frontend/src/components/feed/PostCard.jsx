@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Ban, Flag, Pencil, Repeat2, Trash, TriangleAlert } from 'lucide-react';
+import { Ban, Flag, FolderPlus, Lock, Pencil, Repeat2, Trash, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -14,6 +14,7 @@ import RichText from '../ui/RichText';
 import Sheet from '../ui/Sheet';
 import FirmLogo from '../ui/FirmLogo';
 import UserChip from '../ui/UserChip';
+import CollectionSheet from './CollectionSheet';
 import CommentsSheet from './CommentsSheet';
 import MediaCarousel from './MediaCarousel';
 import PostActions from './PostActions';
@@ -90,6 +91,7 @@ function PostBody({ post, repost, onDeleted, onAuthorBlocked, showComments = fal
   const [commentsCount, setCommentsCount] = useState(post.commentsCount);
   const [slide, setSlide] = useState(0);
   const [reporting, setReporting] = useState(null);
+  const [collecting, setCollecting] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saved, setSaved] = useState(null);
   // The post as last saved here (an edit replaces its words, hashtags and mentions).
@@ -144,6 +146,11 @@ function PostBody({ post, repost, onDeleted, onAuthorBlocked, showComments = fal
           </span>
         </p>
       )}
+      {post.audience === 'connections' && (
+        <p className="flex items-center gap-1 px-3 pt-2 text-[13px] text-muted">
+          <Lock size={12} /> Connections only
+        </p>
+      )}
       {post.community && (
         <p className="truncate px-3 pt-2 text-[13px] text-muted">
           in{' '}
@@ -169,6 +176,7 @@ function PostBody({ post, repost, onDeleted, onAuthorBlocked, showComments = fal
           items={[
             own && { label: 'Edit post', icon: Pencil, onClick: () => setEditing(shown.text ?? '') },
             canDelete && { label: 'Delete post', icon: Trash, onClick: remove, danger: true },
+            { label: 'Add to a collection', icon: FolderPlus, onClick: () => setCollecting(true) },
             !own && { label: 'Report post', icon: Flag, onClick: () => setReporting({ type: 'post', id: post._id, label: 'post' }) },
             !own && author && { label: `Block ${author.name.split(' ')[0]}`, icon: Ban, onClick: blockAuthor },
           ]}
@@ -220,6 +228,7 @@ function PostBody({ post, repost, onDeleted, onAuthorBlocked, showComments = fal
         onReport={setReporting}
       />
       <ReportSheet target={reporting} onClose={() => setReporting(null)} />
+      <CollectionSheet post={post} open={collecting} onClose={() => setCollecting(false)} />
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title="Edit post">
         <form onSubmit={saveEdit} className="space-y-4">
           <textarea value={editing ?? ''} onChange={(event) => setEditing(event.target.value)} rows={6} maxLength={3000} aria-label="Post text" className="input resize-none" />

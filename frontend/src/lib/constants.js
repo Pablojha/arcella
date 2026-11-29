@@ -159,6 +159,7 @@ export const HQ_PERMISSIONS = [
   { value: 'releases:approve', label: 'Propose and approve releases' },
   { value: 'finance:manage', label: 'Record expenses, contracts and risks' },
   { value: 'finance:approve', label: 'Approve expenses' },
+  { value: 'announcements:send', label: 'Send announcements to every member' },
 ];
 
 export const HQ_LEVELS = [

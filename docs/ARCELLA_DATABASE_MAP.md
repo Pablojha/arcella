@@ -42,6 +42,9 @@ MongoDB (Atlas M0, one database), accessed only through Mongoose models in `back
 | `Case` ✅ | The workflow engine (14 types: 5 fed by the platform, 9 opened by hand): `type`, `department`, `title`, `status`, `priority`, `owner`, `assignee`, `due`, `subject` (type and id of any canonical record), `fields` (validated per type), `notes[]` (internal), `history[]` (append-only), `resolution` | One collection serves support, moderation, appeals, verification, CRM, feature requests, onboarding and the rest; see the plan. |
 | `Approval` ✅ | `action`, `payload`, `requestedBy`, `decidedBy` (must differ), `status`, `reason`, `expiresAt` | Two-person rule for high-risk actions. |
 | `Incident` ✅ | `code` (INC-n), `severity`, `category`, `services[]`, `commander`, `owner`, `status` (lifecycle), `timeline[]` (append-only), `rootCause`, `actions[]` | Never deleted; edits are added to the timeline. |
+| `Recommendation` ✅ | `author`, `recipient`, `relationship`, `text`, `status` (pending, shown, hidden); one per author and recipient | Shown on profiles once approved. |
+| `Collection` ✅ | `user`, `name`, `posts[]` | Private groups of saved posts. |
+| `Announcement` ✅ | `title`, `body`, `link`, `until`, `author` | The Home banner; each send also notifies every member. |
 | `FeatureFlag` ✅ | `key`, `enabled`, `audience` (staff, percentage), `updatedBy` | |
 | `DomainEvent` ✅ | Outbox: `type`, `subject`, `key` (unique, for idempotency), `status`, `attempts`, `error` | Feeds HQ queues from platform actions. |
 
