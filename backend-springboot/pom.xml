@@ -72,6 +72,44 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
       </plugin>
+      <!--
+        Native executable (GraalVM 25+): `mvn -Pnative native:compile`, or with -Plinux-static for the self-contained
+        Linux binary that runs beside the Node API in production (docs/DEPLOYMENT_GUIDE.md). Only active with -Pnative.
+      -->
+      <plugin>
+        <groupId>org.graalvm.buildtools</groupId>
+        <artifactId>native-maven-plugin</artifactId>
+        <configuration>
+          <imageName>arcella-auth</imageName>
+          <buildArgs>
+            <!-- Any x86-64 server can run it, whatever its CPU generation. -->
+            <buildArg>-march=compatibility</buildArg>
+            <buildArg>--enable-url-protocols=http,https</buildArg>
+            <buildArg>-H:+ReportExceptionStackTraces</buildArg>
+          </buildArgs>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- Statically linked with musl: no dependency on the host's C library, so it runs on any Linux. -->
+    <profile>
+      <id>linux-static</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.graalvm.buildtools</groupId>
+            <artifactId>native-maven-plugin</artifactId>
+            <configuration>
+              <buildArgs combine.children="append">
+                <buildArg>--static</buildArg>
+                <buildArg>--libc=musl</buildArg>
+              </buildArgs>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

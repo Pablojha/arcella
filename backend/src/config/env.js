@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 try {
   process.loadEnvFile();
 } catch {
@@ -34,6 +36,13 @@ export const env = {
   // The auth service's own certificate (PEM; newlines may be written as \n) when it uses one no public authority
   // signed. Only that certificate is then trusted for calls to the service.
   authServiceCa: (e.AUTH_SERVICE_CA || '').replace(/\\n/g, '\n').trim(),
+  // The auth service as a process beside this API, the production setup (services/embeddedAuth.js): it listens on
+  // 127.0.0.1 only, and its secret and signing key are made fresh at each start. On by default in production unless
+  // AUTH_SERVICE_URL points elsewhere; AUTH_SERVICE_EMBEDDED=false turns it off (back to Node's own sign-in).
+  authServiceEmbedded: !e.AUTH_SERVICE_URL && (e.AUTH_SERVICE_EMBEDDED ? e.AUTH_SERVICE_EMBEDDED === 'true' : e.NODE_ENV === 'production'),
+  // The service's executable (the native binary scripts/fetch-auth-service.mjs downloads), or a .jar to run with Java.
+  authServiceBinary: e.AUTH_SERVICE_BINARY || fileURLToPath(new URL('../../bin/arcella-auth', import.meta.url)),
+  authServicePort: Number(e.AUTH_SERVICE_PORT) || 8081,
   jwtIssuer: e.JWT_ISSUER || 'arcella-auth',
   jwtAudience: e.JWT_AUDIENCE || 'arcella-api',
   // Shows "Continue with Google" (needs the auth service with a Google OAuth client configured).

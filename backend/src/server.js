@@ -8,7 +8,13 @@ import { seedColleges } from './seed/colleges.js';
 import { escalateOverdue } from './services/cases.js';
 import { backfillCases, retryEvents } from './services/events.js';
 import { migrateMemberships } from './services/membership.js';
+import { startEmbeddedAuth } from './services/embeddedAuth.js';
 import { startRealtime } from './services/realtime.js';
+
+// In production the Spring Boot auth service runs beside the API (services/embeddedAuth.js); it starts while the API
+// prepares its own database, and requests are served only once it is ready (or the API has fallen back to its own
+// sign-in).
+const authStarting = env.authServiceEmbedded ? startEmbeddedAuth() : Promise.resolve(false);
 
 await mongoose.connect(env.mongoUri);
 await seedColleges();
@@ -23,6 +29,9 @@ const backfilled = await backfillCases();
 if (backfilled) console.log(`Opened ${backfilled} HQ cases for work that was already waiting`);
 // Every 10 minutes: overdue cases are escalated and failed events retried.
 setInterval(() => Promise.all([escalateOverdue(), retryEvents()]).catch((error) => console.error(error)), 10 * 60_000).unref();
+
+await authStarting;
+console.log(`Sign-in: ${env.authServiceUrl ? `auth service at ${env.authServiceUrl}` : 'Node'}`);
 
 const server = app.listen(env.port, () => console.log(`Arcella API listening on http://localhost:${env.port}`));
 // A 40 MB video on a slow connection can outlast Node's default 5-minute request limit.

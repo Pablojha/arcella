@@ -127,7 +127,17 @@ test('forwards sign-in to the auth service, signed, and turns its session into H
 
 test('checks access tokens with the service’s public key: wrong key, audience or expiry is refused', async () => {
   await call('GET', '/auth/me', { cookie: `arcella_at=${accessToken()}` }).then((reply) => assert.equal(reply.status, 200));
-  for (const forged of [accessToken({ key: otherKey }), accessToken({ audience: 'someone-else' }), accessToken({ expiresIn: '-1m' }), jwt.sign({ id: target.userId, sid: target.sid }, 'dev-only-secret')]) {
+  const forgedOrNotSessions = [
+    accessToken({ key: otherKey }),
+    accessToken({ audience: 'someone-else' }),
+    accessToken({ expiresIn: '-1m' }),
+    // Node-style sessions: signed with anything but the API's own secret, not tied to a device, or a ticket.
+    jwt.sign({ id: target.userId, sid: target.sid }, 'not-the-api-secret'),
+    jwt.sign({ id: target.userId }, 'dev-only-secret'),
+    jwt.sign({ id: target.userId, sid: target.sid, purpose: 'socket' }, 'dev-only-secret'),
+    jwt.sign({ id: target.userId, purpose: 'two_factor' }, 'dev-only-secret'),
+  ];
+  for (const forged of forgedOrNotSessions) {
     assert.equal((await call('GET', '/auth/me', { cookie: `arcella_at=${forged}` })).status, 401);
   }
   // Signing a device out ends its access token at once, even before it expires.
@@ -183,4 +193,18 @@ test('signs out through the service and clears the cookies', async () => {
   assert.equal(out.status, 200);
   assert.deepEqual(requests.at(-1).body, { refreshToken: 'refresh-1', sid: target.sid });
   assert.ok(out.cookies.some((line) => line.startsWith('arcella_rt=;')));
+});
+
+test('keeps sessions Node signed before the switch working, so turning the service on signs nobody out', async () => {
+  // A session from Node's own sign-in (the API's secret, tied to a device), as members hold when the service starts.
+  const legacy = jwt.sign({ id: target.userId, sid: target.sid }, 'dev-only-secret', { expiresIn: '30d' });
+  const me = await call('GET', '/auth/me', { cookie: `arcella_at=${legacy}` });
+  assert.deepEqual([me.status, me.body.user?.email], [200, 'remote@test.arcella']);
+  // Signing out ends it through the service like any other device; the ended device's session stops working.
+  const out = await call('POST', '/auth/logout', { cookie: `arcella_at=${legacy}` });
+  assert.equal(out.status, 200);
+  assert.deepEqual(requests.at(-1).body, { sid: target.sid });
+  await Device.deleteOne({ _id: target.sid });
+  assert.equal((await call('GET', '/auth/me', { cookie: `arcella_at=${legacy}` })).status, 401);
+  target.sid = String((await Device.create({ user: target.userId, agent: 'Node test browser' }))._id);
 });

@@ -11,7 +11,8 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "postinstall": "node scripts/fetch-auth-service.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.4.0",

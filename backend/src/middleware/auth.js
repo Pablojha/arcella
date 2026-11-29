@@ -22,11 +22,16 @@ export const signSocketTicket = (user, device) => jwt.sign({ id: user._id, sid: 
 /**
  * The member and device in a session token: the auth service's RS256 access token when it runs sign-in, else Node's
  * own HS256 token. `purpose` accepts a socket ticket instead.
+ *
+ * While the service runs sign-in, a session Node signed itself before the switch keeps working until it ends, so the
+ * switch signs nobody out. Only device-bound ones (`sid`) qualify: they can be ended from Settings like any other, and
+ * tickets (which carry a `purpose`) never pass as sessions.
  */
 async function verifySession(token, purpose) {
-  if (!purpose && env.authServiceUrl) return verifyAccessToken(token);
+  if (!purpose && env.authServiceUrl && jwt.decode(token, { complete: true })?.header?.alg !== ALGORITHM) return verifyAccessToken(token);
   const payload = jwt.verify(token, env.jwtSecret, { algorithms: [ALGORITHM] });
   if (payload.purpose !== purpose) throw new Error('wrong purpose');
+  if (!purpose && env.authServiceUrl && !payload.sid) throw new Error('not bound to a device');
   return payload;
 }
 

@@ -1,0 +1,92 @@
+# The auth service's native Linux binary, which runs beside the API in production (services/embeddedAuth.js).
+# When the service's source changes, this builds a static binary with GraalVM, tests it inside the real API, and
+# publishes it to the `auth-service-builds` release under the source's version (backend/scripts/auth-service-version.mjs).
+# The API's install step (backend/scripts/fetch-auth-service.mjs) downloads exactly that version. Builds are named by
+# their source, so publishing from any branch is safe: the same source always means the same binary.
+name: Auth service binary
+
+on:
+  push:
+    paths:
+      - 'backend-springboot/pom.xml'
+      - 'backend-springboot/src/main/**'
+      - 'backend/scripts/auth-service-version.mjs'
+      - '.github/workflows/auth-service-binary.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auth-service-binary-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  binary:
+    name: Build, test and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Work out the version
+        id: version
+        run: |
+          version=$(node backend/scripts/auth-service-version.mjs)
+          echo "asset=arcella-auth-$version-linux-x64" >> "$GITHUB_OUTPUT"
+          if gh release view auth-service-builds --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "arcella-auth-$version-linux-x64.sha256"; then
+            echo "Version $version is already published."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up GraalVM 25 with musl
+        if: steps.version.outputs.published != 'true'
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: graalvm-community
+          native-image-musl: 'true'
+          cache: maven
+          github-token: ${{ github.token }}
+      - name: Build the static binary
+        if: steps.version.outputs.published != 'true'
+        working-directory: backend-springboot
+        run: mvn -B -Pnative,linux-static -DskipTests native:compile
+      - name: Test it inside the API
+        if: steps.version.outputs.published != 'true'
+        working-directory: backend
+        env:
+          AUTH_SERVICE_BINARY: ${{ github.workspace }}/backend-springboot/target/arcella-auth
+          MONGODB_TEST_URI: mongodb://localhost:27017/arcella_test
+        run: |
+          npm ci
+          node --test test/embedded-auth.test.js
+      - name: Publish
+        if: steps.version.outputs.published != 'true'
+        env:
+          ASSET: ${{ steps.version.outputs.asset }}
+        run: |
+          cp backend-springboot/target/arcella-auth "$ASSET"
+          sha256sum "$ASSET" | cut -d' ' -f1 > "$ASSET.sha256"
+          ls -la "$ASSET"
+          if ! gh release view auth-service-builds > /dev/null 2>&1; then
+            gh release create auth-service-builds --prerelease --title "Auth service builds" \
+              --notes "Native Linux binaries of the auth service (backend-springboot), one per source version, built and tested by .github/workflows/auth-service-binary.yml. The API downloads the one matching its source when it is installed in production. Not for direct download."
+          fi
+          gh release upload auth-service-builds "$ASSET" "$ASSET.sha256" --clobber
+      - name: Keep the 20 newest versions
+        if: steps.version.outputs.published != 'true'
+        run: |
+          gh release view auth-service-builds --json assets \
+            --jq '[.assets[] | select(.name | endswith(".sha256") | not)] | sort_by(.createdAt) | reverse | .[20:] | .[].name' |
+          while read -r old; do
+            gh release delete-asset auth-service-builds "$old" -y
+            gh release delete-asset auth-service-builds "$old.sha256" -y || true
+          done

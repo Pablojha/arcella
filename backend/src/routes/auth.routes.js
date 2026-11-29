@@ -32,8 +32,13 @@ const enableSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter 
 const disableSchema = z.object({ password: z.string().min(1).max(100), code: secondFactor });
 const googleSchema = z.object({ intent: z.enum(['login', 'signup', 'link']), terms: z.enum(['0', '1']).optional(), next: z.string().max(200).optional() });
 
-// The Spring Boot auth service runs sign-in when AUTH_SERVICE_URL is set; until then, Node's own sign-in does.
-const ctrl = env.authServiceUrl ? remote : local;
+// The Spring Boot auth service runs sign-in whenever it is available (AUTH_SERVICE_URL, or the service started beside
+// this API, services/embeddedAuth.js); otherwise Node's own sign-in does. Decided per request, not when this file
+// loads, so the order the server starts things in can't pick the wrong one.
+const STEPS = ['register', 'login', 'verifyEmail', 'resendSignupCode', 'forgotPassword', 'resetPassword', 'refresh', 'changePassword', 'twoFactorLogin', 'setupTwoFactor', 'enableTwoFactor', 'disableTwoFactor', 'logout', 'logoutAll', 'devices', 'signOutOthers', 'removeDevice', 'history'];
+const ctrl = Object.fromEntries(STEPS.map((step) => [step, (req, res, next) => (env.authServiceUrl ? remote : local)[step](req, res, next)]));
+// Google sign-in exists only with the service.
+const serviceOnly = (req, res, next) => (env.authServiceUrl ? next() : res.status(404).json({ message: 'Not found' }));
 
 const router = Router();
 
@@ -61,10 +66,8 @@ router.get('/devices', auth, ctrl.devices);
 router.post('/devices/sign-out-others', auth, ctrl.signOutOthers);
 router.delete('/devices/:id', auth, ctrl.removeDevice);
 router.get('/history', auth, ctrl.history);
-if (env.authServiceUrl) {
-  router.get('/google', optionalAuth, authLimiter, validate(googleSchema, 'query'), remote.googleStart);
-  router.get('/google/callback', authLimiter, remote.googleCallback);
-  router.delete('/google', auth, remote.googleUnlink);
-}
+router.get('/google', serviceOnly, optionalAuth, authLimiter, validate(googleSchema, 'query'), remote.googleStart);
+router.get('/google/callback', serviceOnly, authLimiter, remote.googleCallback);
+router.delete('/google', serviceOnly, auth, remote.googleUnlink);
 
 export default router;
