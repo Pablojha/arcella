@@ -5,44 +5,49 @@ import readline from 'node:readline';
 import { env } from '../config/env.js';
 
 /**
- * Runs the Spring Boot auth service as a process beside this API (production, where it is a native binary from
- * scripts/fetch-auth-service.mjs). It shares the API's server and database but nothing else:
+ * Runs the Spring Boot auth service as a second process beside this API. In production it is the native binary that
+ * scripts/fetch-auth-service.mjs downloads.
  *
- * - It listens on 127.0.0.1 only, so it is never reachable from outside, and calls to it are still signed.
- * - It gets only the settings it needs, never the API's whole environment (no JWT_SECRET, Cloudinary keys, ...).
- * - Its shared secret and token-signing key are made fresh when the API starts and kept in memory only. A restart of
- *   the whole API therefore changes the key: members' 10-minute access tokens stop working and are renewed at once from
- *   their refresh tokens, which are stored in the database and survive.
- * - If it stops, it is restarted (waiting longer after each failure). If it can't start at all, the API keeps Node's own
- *   sign-in rather than leaving members unable to sign in.
+ * - It listens on 127.0.0.1 only, so nothing outside this server can reach it, and every call to it is still signed.
+ * - It gets only the settings it needs, never the API's own secrets (JWT_SECRET, Cloudinary keys and so on).
+ * - Its shared secret and token-signing key are made fresh at each start and kept in memory. After a restart, members'
+ *   10-minute access tokens stop working and are renewed at once from their refresh tokens, which live in the database.
+ * - If it stops, it is started again, waiting longer after each failure. If it can't start at all, the API keeps
+ *   Node's own sign-in, so members can always sign in.
  */
 const READY_TIMEOUT_MS = Number(process.env.AUTH_SERVICE_READY_TIMEOUT_MS) || 90_000;
-const HEALTHY_RESET_MS = 5 * 60_000;
-const log = (level, message, extra = {}) => console[level === 'error' ? 'error' : 'log'](JSON.stringify({ level, service: 'arcella-api', category: 'embedded_auth', message, ...extra }));
+const HEALTHY_AFTER_MS = 5 * 60_000;
+const MAX_WAIT_MS = 30_000;
+// Passed on as they are: the system basics, and Google's addresses when a test points them at a stand-in.
+const PASSED_THROUGH = ['PATH', 'HOME', 'TZ', 'LANG', 'SYSTEMROOT', 'TEMP', 'TMP', 'GOOGLE_AUTHORIZATION_URI', 'GOOGLE_TOKEN_URI', 'GOOGLE_JWKS_URI', 'GOOGLE_ISSUERS'];
 
 let child = null;
-let stopping = false;
-let failures = 0;
 let secrets = null;
-let restartTimer = null;
+let stopping = false;
 let cannotRun = false;
+let failures = 0;
+let restartTimer = null;
 
-/** What the service is told: the API's own database, admins, mail and Google settings, under the service's names. */
+function log(level, message, details = {}) {
+  const line = JSON.stringify({ level, service: 'arcella-api', category: 'embedded_auth', message, ...details });
+  if (level === 'error') console.error(line);
+  else console.log(line);
+}
+
+/** The API's mail settings under the service's names: SMTP, or Resend through its SMTP server, or none. */
+function mailSettings() {
+  if (env.smtp.host) return { MAIL_HOST: env.smtp.host, MAIL_PORT: String(env.smtp.port), MAIL_USERNAME: env.smtp.user ?? '', MAIL_PASSWORD: env.smtp.pass ?? '' };
+  if (env.resendKey) return { MAIL_HOST: 'smtp.resend.com', MAIL_PORT: '587', MAIL_USERNAME: 'resend', MAIL_PASSWORD: env.resendKey };
+  return {};
+}
+
+/** Everything the service is told: the API's database, admins, mail and Google settings, and this start's secrets. */
 function settings() {
   const e = process.env;
-  const mail = env.smtp.host
-    ? { MAIL_HOST: env.smtp.host, MAIL_PORT: String(env.smtp.port), MAIL_USERNAME: env.smtp.user ?? '', MAIL_PASSWORD: env.smtp.pass ?? '' }
-    : env.resendKey
-      ? { MAIL_HOST: 'smtp.resend.com', MAIL_PORT: '587', MAIL_USERNAME: 'resend', MAIL_PASSWORD: env.resendKey }
-      : {};
   const site = env.clientUrls.find((url) => url.startsWith('https://')) ?? env.clientUrls[0];
-  // The system basics, plus Google's addresses when a test points them at a stand-in (production uses Google's own).
-  const passThrough = Object.fromEntries(
-    ['PATH', 'HOME', 'TZ', 'LANG', 'SYSTEMROOT', 'TEMP', 'TMP', 'GOOGLE_AUTHORIZATION_URI', 'GOOGLE_TOKEN_URI', 'GOOGLE_JWKS_URI', 'GOOGLE_ISSUERS'].filter((key) => e[key]).map((key) => [key, e[key]]),
-  );
   return {
-    ...passThrough,
-    // Production never shows codes on screen; elsewhere (tests, local) codes come back in responses without a mail server.
+    ...Object.fromEntries(PASSED_THROUGH.filter((key) => e[key]).map((key) => [key, e[key]])),
+    // Production never shows codes on screen; elsewhere they come back in responses when there is no mail server.
     SPRING_PROFILES_ACTIVE: env.isProd ? 'prod' : 'dev',
     SERVER_ADDRESS: '127.0.0.1',
     SERVER_PORT: String(env.authServicePort),
@@ -53,7 +58,7 @@ function settings() {
     JWT_AUDIENCE: env.jwtAudience,
     ADMIN_EMAIL: env.adminEmails.join(','),
     MAIL_FROM: env.mailFrom,
-    ...mail,
+    ...mailSettings(),
     PWNED_PASSWORD_CHECK: e.PWNED_PASSWORD_CHECK ?? 'true',
     GOOGLE_CLIENT_ID: e.GOOGLE_CLIENT_ID ?? '',
     GOOGLE_CLIENT_SECRET: e.GOOGLE_CLIENT_SECRET ?? '',
@@ -62,13 +67,11 @@ function settings() {
 }
 
 /**
- * The command: the native binary itself, or `java -jar` for a .jar (handy on a developer's machine). Addresses are
- * looked up over IPv4 only: the database is reached over IPv4, and the binary's own resolver (musl) fails a whole
- * lookup when a DNS server answers the unused IPv6 half with an error (seen with some resolvers).
+ * The command: the native binary, or `java -jar` for a .jar on a developer's machine. Lookups use IPv4 only: the
+ * database is reached over IPv4, and the binary's resolver fails a whole lookup if a DNS server errors on the IPv6 part.
  */
 function command() {
-  const heap = process.env.AUTH_SERVICE_HEAP || '160m';
-  const options = [`-Xmx${heap}`, '-Djava.net.preferIPv4Stack=true'];
+  const options = [`-Xmx${process.env.AUTH_SERVICE_HEAP || '160m'}`, '-Djava.net.preferIPv4Stack=true'];
   if (env.authServiceBinary.endsWith('.jar')) return ['java', ['-Xss512k', '-XX:+UseSerialGC', ...options, '-jar', env.authServiceBinary]];
   return [env.authServiceBinary, options];
 }
@@ -78,30 +81,32 @@ function launch() {
   const started = Date.now();
   child = spawn(file, args, { env: settings(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (line) => console.log(`[auth] ${line}`));
+
   child.on('error', (error) => {
     log('error', 'could not start the auth service', { error: error.code ?? error.message });
-    // The file couldn't be run at all (missing, not executable, wrong system): retrying won't help.
+    // It couldn't be run at all (missing, not executable, wrong system), so trying again won't help.
     if (!child?.pid) {
       cannotRun = true;
       child = null;
     }
   });
+
   child.on('exit', (code, signal) => {
     child = null;
     if (stopping || cannotRun) return;
-    failures = Date.now() - started > HEALTHY_RESET_MS ? 1 : failures + 1;
-    const wait = Math.min(30_000, 1000 * 2 ** (failures - 1));
+    // A run that lasted a while starts the waiting over; repeated quick failures wait longer each time.
+    failures = Date.now() - started > HEALTHY_AFTER_MS ? 1 : failures + 1;
+    const wait = Math.min(MAX_WAIT_MS, 1000 * 2 ** (failures - 1));
     log('error', 'the auth service stopped; restarting', { code, signal, restartInMs: wait });
     restartTimer = setTimeout(launch, wait);
     restartTimer.unref();
   });
 }
 
-/** True once the service answers its readiness check (database reachable), false if it exits or takes too long. */
-async function ready(timeoutMs) {
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
-    if (cannotRun) return false;
+/** True once the service's readiness check passes (its database is reachable); false if it can't run or takes too long. */
+async function ready() {
+  const until = Date.now() + READY_TIMEOUT_MS;
+  while (Date.now() < until && !cannotRun) {
     try {
       const response = await fetch(`${env.authServiceUrl}/actuator/health/readiness`, { signal: AbortSignal.timeout(2000) });
       if (response.ok && (await response.json()).status === 'UP') return true;
@@ -113,17 +118,24 @@ async function ready(timeoutMs) {
   return false;
 }
 
-/** Stops the service (when the API shuts down). */
+/** Stops the service, when the API shuts down or gives up on it. */
 export function stopEmbeddedAuth() {
   stopping = true;
   clearTimeout(restartTimer);
   child?.kill('SIGTERM');
 }
 
-/**
- * Starts the service and points the API at it. Resolves true when it is ready; false (Node's own sign-in stays on)
- * when there is no binary or it doesn't become ready.
- */
+function stopWithTheApi() {
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.once(signal, () => {
+      stopEmbeddedAuth();
+      process.exit(0);
+    });
+  }
+  process.once('exit', stopEmbeddedAuth);
+}
+
+/** Starts the service and points the API at it. True once it is ready; false if the API should keep Node's sign-in. */
 export async function startEmbeddedAuth() {
   if (!fs.existsSync(env.authServiceBinary)) {
     log('error', 'auth service binary not found; using Node sign-in', { path: env.authServiceBinary });
@@ -135,17 +147,12 @@ export async function startEmbeddedAuth() {
   cannotRun = false;
   env.authServiceUrl = `http://127.0.0.1:${env.authServicePort}`;
   env.internalAuthSecret = secrets.internal;
+
   const started = Date.now();
   launch();
-  if (await ready(READY_TIMEOUT_MS)) {
+  if (await ready()) {
     log('info', 'auth service ready', { ms: Date.now() - started });
-    for (const event of ['SIGTERM', 'SIGINT']) {
-      process.once(event, () => {
-        stopEmbeddedAuth();
-        process.exit(0);
-      });
-    }
-    process.once('exit', stopEmbeddedAuth);
+    stopWithTheApi();
     return true;
   }
   log('error', 'auth service did not become ready; using Node sign-in', { waitedMs: Date.now() - started });

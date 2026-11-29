@@ -48,11 +48,11 @@ function useWidth(ref) {
   return width;
 }
 
-/** "Nov 2026" → "Nov", keeping the year on the first label and on January. */
+/** "Nov 2026" → "Nov"; the first label and each January also show the year ("Jan '27"). */
 function tickLabel(period, index, granularity) {
   if (granularity === 'year') return period.label.replace('FY ', '');
   const [month, year] = period.label.split(' ');
-  return index === 0 || month === 'Jan' ? `${month} ${year?.slice(-2) ? `'${year.slice(-2)}` : ''}`.trim() : month;
+  return index === 0 || month === 'Jan' ? `${month} '${year.slice(-2)}` : month;
 }
 
 function Legend() {
@@ -101,15 +101,17 @@ export default function MoneyChart({ periods, granularity }) {
   const [active, setActive] = useState(null);
   const [asTable, setAsTable] = useState(false);
 
-  const max = Math.max(0, ...periods.flatMap((period) => [period.income, period.expenses]));
-  const ticks = ticksFor(max);
+  const largest = Math.max(0, ...periods.flatMap((item) => [item.income, item.expenses]));
+  const ticks = ticksFor(largest);
   const top = ticks.at(-1) || 1;
-  const plotWidth = Math.max(0, width - LEFT - 8);
-  const band = periods.length ? plotWidth / periods.length : 0;
+  // Each period gets an equal band; its two columns sit side by side in the middle, at most 24px wide each.
+  const band = periods.length ? Math.max(0, width - LEFT - 8) / periods.length : 0;
   const bar = Math.max(2, Math.min(BAR_MAX, (band - 10) / 2 - GAP / 2));
   const y = (value) => TOP + PLOT - (value / top) * PLOT;
-  const every = Math.max(1, Math.ceil(48 / Math.max(band, 1)));
-  const best = periods.reduce((winner, period, index) => (period.income > (periods[winner]?.income ?? 0) ? index : winner), -1);
+  // Label every period, or every second or third one when the bands get narrow.
+  const labelEvery = Math.max(1, Math.ceil(48 / Math.max(band, 1)));
+  // Only the period with the most income gets its figure printed; the rest are in the tooltip and table.
+  const bestIncome = periods.reduce((best, item, index) => (item.income > (periods[best]?.income ?? 0) ? index : best), -1);
   const period = active === null ? null : periods[active];
   const what = granularity === 'year' ? 'financial year' : 'month';
 
@@ -145,12 +147,12 @@ export default function MoneyChart({ periods, granularity }) {
                       const height = y(0) - y(item[series.key]);
                       return <path key={series.key} d={column(x, y(item[series.key]), bar, height)} fill={series.color} />;
                     })}
-                    {index === best && item.income > 0 && (
+                    {index === bestIncome && item.income > 0 && (
                       <text x={center - bar / 2 - GAP / 2} y={y(item.income) - 6} textAnchor="middle" className="fill-ink text-[11px] font-medium">
                         {rupeesShort(item.income)}
                       </text>
                     )}
-                    {index % every === 0 && (
+                    {index % labelEvery === 0 && (
                       <text x={center} y={TOP + PLOT + 18} textAnchor="middle" className="fill-muted text-[11px]">
                         {tickLabel(item, index, granularity)}
                       </text>

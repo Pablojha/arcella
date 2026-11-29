@@ -28,10 +28,12 @@ export const signSocketTicket = (user, device) => jwt.sign({ id: user._id, sid: 
  * tickets (which carry a `purpose`) never pass as sessions.
  */
 async function verifySession(token, purpose) {
-  if (!purpose && env.authServiceUrl && jwt.decode(token, { complete: true })?.header?.alg !== ALGORITHM) return verifyAccessToken(token);
+  const serviceSession = !purpose && Boolean(env.authServiceUrl);
+  const signedByNode = jwt.decode(token, { complete: true })?.header?.alg === ALGORITHM;
+  if (serviceSession && !signedByNode) return verifyAccessToken(token);
   const payload = jwt.verify(token, env.jwtSecret, { algorithms: [ALGORITHM] });
   if (payload.purpose !== purpose) throw new Error('wrong purpose');
-  if (!purpose && env.authServiceUrl && !payload.sid) throw new Error('not bound to a device');
+  if (serviceSession && !payload.sid) throw new Error('not bound to a device');
   return payload;
 }
 

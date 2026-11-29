@@ -42,76 +42,92 @@ const financialYear = (month) => {
 };
 const yearLabel = (start) => `FY ${start}–${String(start + 1).slice(-2)}`;
 
-/** Totals, money in and out per month (per financial year beyond two years), and where the income came from. */
-export async function summary(req, res) {
+const live = { voided: null };
+const paidExpenses = { type: 'expense', status: 'paid' };
+const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
+
+/** The range asked for; without `from`, all time: from the first money recorded either way. */
+async function rangeOf({ from, to }) {
   const today = indiaDay(new Date());
-  let { from, to } = req.query;
   if (!from) {
-    // All time: from the first money recorded either way.
     const [firstIncome, firstExpense] = await Promise.all([
-      Income.findOne({ voided: null }).sort({ receivedOn: 1 }).select('receivedOn').lean(),
-      Case.findOne({ type: 'expense', status: 'paid', closedAt: { $ne: null } }).sort({ closedAt: 1 }).select('closedAt').lean(),
+      Income.findOne(live).sort({ receivedOn: 1 }).select('receivedOn').lean(),
+      Case.findOne({ ...paidExpenses, closedAt: { $ne: null } }).sort({ closedAt: 1 }).select('closedAt').lean(),
     ]);
     const first = [firstIncome?.receivedOn, firstExpense?.closedAt].filter(Boolean).sort((a, b) => a - b)[0];
     from = first ? indiaDay(first) : today;
   }
   to ??= today;
   if (from > to) throw new ApiError(400, 'The start date must be on or before the end date');
-  const start = startOf(from);
-  const end = new Date(startOf(to).getTime() + DAY_MS);
-  const income = { voided: null, receivedOn: { $gte: start, $lt: end } };
+  return { from, to, start: startOf(from), end: new Date(startOf(to).getTime() + DAY_MS) };
+}
 
-  const [incomeByMonth, bySource, byPayer, expensesByMonth, everything] = await Promise.all([
-    Income.aggregate([{ $match: income }, { $group: { _id: monthOf('$receivedOn'), amount: { $sum: '$amount' }, entries: { $sum: 1 } } }]),
-    Income.aggregate([{ $match: income }, { $group: { _id: '$source', amount: { $sum: '$amount' }, entries: { $sum: 1 } } }]),
-    Income.aggregate([
-      { $match: income },
-      { $sort: { receivedOn: 1 } },
-      // One row per payer however their name was capitalised, shown as last written.
-      { $group: { _id: { $toLower: '$payer' }, name: { $last: '$payer' }, amount: { $sum: '$amount' }, entries: { $sum: 1 } } },
-      { $sort: { amount: -1, name: 1 } },
-      { $limit: 8 },
-    ]),
-    Case.aggregate([
-      { $match: { type: 'expense', status: 'paid', closedAt: { $gte: start, $lt: end } } },
-      // Amounts are entered in rupees on the expense form; anything unreadable counts as nothing rather than failing.
-      { $group: { _id: monthOf('$closedAt'), rupees: { $sum: { $convert: { input: '$fields.amount', to: 'double', onError: 0, onNull: 0 } } }, entries: { $sum: 1 } } },
-    ]),
-    Income.aggregate([{ $match: { voided: null } }, { $group: { _id: null, amount: { $sum: '$amount' } } }]),
-  ]);
-
-  const incomeIn = new Map(incomeByMonth.map((row) => [row._id, row.amount]));
-  const paidOut = new Map(expensesByMonth.map((row) => [row._id, Math.round(row.rupees * 100)]));
-  const months = monthsBetween(from, to);
+/** Income and expenses per month, or per financial year when the range is longer than two years. */
+function periodsOf(months, incomeByMonth, expensesByMonth) {
   const byYear = months.length > MAX_MONTHS;
   const periods = [];
   for (const month of months) {
     const key = byYear ? `FY${financialYear(month)}` : month;
-    let period = periods.at(-1);
-    if (period?.key !== key) {
-      period = { key, label: byYear ? yearLabel(financialYear(month)) : monthLabel.format(startOf(`${month}-01`)), income: 0, expenses: 0 };
-      periods.push(period);
+    if (periods.at(-1)?.key !== key) {
+      const label = byYear ? yearLabel(financialYear(month)) : monthLabel.format(startOf(`${month}-01`));
+      periods.push({ key, label, income: 0, expenses: 0 });
     }
-    period.income += incomeIn.get(month) ?? 0;
-    period.expenses += paidOut.get(month) ?? 0;
+    periods.at(-1).income += incomeByMonth.get(month) ?? 0;
+    periods.at(-1).expenses += expensesByMonth.get(month) ?? 0;
   }
+  return { periods, granularity: byYear ? 'year' : 'month' };
+}
 
-  const total = bySource.reduce((sum, row) => sum + row.amount, 0);
-  const expenses = expensesByMonth.reduce((sum, row) => sum + Math.round(row.rupees * 100), 0);
+/** Totals, money in and out per period, and where the income came from and who paid it. */
+export async function summary(req, res) {
+  const { from, to, start, end } = await rangeOf(req.query);
+  const income = { ...live, receivedOn: { $gte: start, $lt: end } };
+  const count = { amount: { $sum: '$amount' }, entries: { $sum: 1 } };
+
+  const [incomeRows, sourceRows, payerRows, expenseRows, allTime] = await Promise.all([
+    Income.aggregate([{ $match: income }, { $group: { _id: monthOf('$receivedOn'), ...count } }]),
+    Income.aggregate([{ $match: income }, { $group: { _id: '$source', ...count } }]),
+    Income.aggregate([
+      { $match: income },
+      { $sort: { receivedOn: 1 } },
+      // One row per payer however the name was capitalised, shown as last written.
+      { $group: { _id: { $toLower: '$payer' }, name: { $last: '$payer' }, ...count } },
+      { $sort: { amount: -1, name: 1 } },
+      { $limit: 8 },
+    ]),
+    Case.aggregate([
+      { $match: { ...paidExpenses, closedAt: { $gte: start, $lt: end } } },
+      // Expense amounts are typed in rupees; an unreadable one counts as nothing rather than failing the page.
+      { $group: { _id: monthOf('$closedAt'), rupees: { $sum: { $convert: { input: '$fields.amount', to: 'double', onError: 0, onNull: 0 } } }, entries: { $sum: 1 } } },
+    ]),
+    Income.aggregate([{ $match: live }, { $group: { _id: null, amount: { $sum: '$amount' } } }]),
+  ]);
+
+  const expenses = expenseRows.map((row) => ({ ...row, amount: Math.round(row.rupees * 100) }));
+  const total = sum(sourceRows, 'amount');
+  const share = (row) => (total ? row.amount / total : 0);
+  const { periods, granularity } = periodsOf(
+    monthsBetween(from, to),
+    new Map(incomeRows.map((row) => [row._id, row.amount])),
+    new Map(expenses.map((row) => [row._id, row.amount])),
+  );
+
   res.json({
     currency: 'INR',
     from,
     to,
-    granularity: byYear ? 'year' : 'month',
-    totals: { income: total, expenses, net: total - expenses, entries: bySource.reduce((sum, row) => sum + row.entries, 0), expenseEntries: expensesByMonth.reduce((sum, row) => sum + row.entries, 0) },
+    granularity,
+    totals: { income: total, expenses: sum(expenses, 'amount'), net: total - sum(expenses, 'amount'), entries: sum(sourceRows, 'entries'), expenseEntries: sum(expenses, 'entries') },
     periods,
-    sources: bySource
-      .map((row) => ({ key: row._id, label: LABELS[row._id] ?? row._id, amount: row.amount, entries: row.entries, share: total ? row.amount / total : 0 }))
+    sources: sourceRows
+      .map((row) => ({ key: row._id, label: LABELS[row._id] ?? row._id, amount: row.amount, entries: row.entries, share: share(row) }))
       .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label)),
-    payers: byPayer.map((row) => ({ name: row.name, amount: row.amount, entries: row.entries, share: total ? row.amount / total : 0 })),
-    allTime: { income: everything[0]?.amount ?? 0 },
+    payers: payerRows.map((row) => ({ name: row.name, amount: row.amount, entries: row.entries, share: share(row) })),
+    allTime: { income: allTime[0]?.amount ?? 0 },
   });
 }
+
+const person = (user) => (user ? { _id: user._id, name: user.name } : null);
 
 const shape = (entry) => ({
   _id: entry._id,
@@ -124,9 +140,9 @@ const shape = (entry) => ({
   methodLabel: METHOD_LABELS[entry.method] ?? entry.method,
   reference: entry.reference,
   note: entry.note,
-  recordedBy: entry.recordedBy ? { _id: entry.recordedBy._id, name: entry.recordedBy.name } : null,
+  recordedBy: person(entry.recordedBy),
   createdAt: entry.createdAt,
-  voided: entry.voided ? { at: entry.voided.at, reason: entry.voided.reason, by: entry.voided.by ? { _id: entry.voided.by._id, name: entry.voided.by.name } : null } : null,
+  voided: entry.voided ? { at: entry.voided.at, reason: entry.voided.reason, by: person(entry.voided.by) } : null,
 });
 
 /** Income entries, newest first, voided ones included (marked) so the record stays complete. */

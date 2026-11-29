@@ -19,14 +19,36 @@ import { ApiError } from '../utils/errors.js';
  *   ordinary requests never call the service.
  */
 const TIMEOUT_MS = 5000;
+const UNAVAILABLE = 'Sign-in is unavailable for a moment. Please try again shortly.';
 const pinned = env.authServiceCa ? new https.Agent({ ca: env.authServiceCa, keepAlive: true }) : undefined;
+
+const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
+const sign = (text) => crypto.createHmac('sha256', env.internalAuthSecret).update(text).digest('hex');
+const logProblem = (requestId, details) => console.error(JSON.stringify({ level: 'error', service: 'arcella-api', category: 'auth_service', requestId, ...details }));
+
+/** JSON from the service, or null when the answer isn't JSON. */
+function parse(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Why a call got no answer. `untrusted`: the server showed a certificate other than AUTH_SERVICE_CA. */
+function failureOf(error) {
+  if (error.name === 'TimeoutError' || error.name === 'AbortError') return 'timeout';
+  if (/CERT|SELF_SIGNED|ALTNAME|UNABLE_TO_VERIFY/.test(error.code ?? '')) return 'untrusted';
+  return 'unreachable';
+}
 
 /** One request to the service: { status, text }. */
 function send(method, url, headers, raw) {
   const target = new URL(url);
   const secure = target.protocol === 'https:';
   return new Promise((resolve, reject) => {
-    const request = (secure ? https : http).request(target, { method, headers, agent: secure ? pinned : undefined, signal: AbortSignal.timeout(TIMEOUT_MS) }, (response) => {
+    const options = { method, headers, agent: secure ? pinned : undefined, signal: AbortSignal.timeout(TIMEOUT_MS) };
+    const request = (secure ? https : http).request(target, options, (response) => {
       let text = '';
       response.setEncoding('utf8');
       response.on('data', (chunk) => (text += chunk));
@@ -37,36 +59,33 @@ function send(method, url, headers, raw) {
     request.end(raw || undefined);
   });
 }
-const UNAVAILABLE = 'Sign-in is unavailable for a moment. Please try again shortly.';
-
-const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
 async function call(method, path, body, requestId) {
   const raw = body === undefined ? '' : JSON.stringify(body);
   const timestamp = String(Date.now());
-  const signature = crypto.createHmac('sha256', env.internalAuthSecret).update(`${timestamp}\n${method}\n${path}\n${sha256(raw)}`).digest('hex');
+  const headers = {
+    'Content-Type': 'application/json',
+    'Content-Length': Buffer.byteLength(raw),
+    'X-Arcella-Timestamp': timestamp,
+    'X-Arcella-Signature': sign(`${timestamp}\n${method}\n${path}\n${sha256(raw)}`),
+    ...(requestId && { 'X-Request-Id': requestId }),
+  };
+
   let response;
   try {
-    const headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(raw), 'X-Arcella-Timestamp': timestamp, 'X-Arcella-Signature': signature, ...(requestId && { 'X-Request-Id': requestId }) };
     response = await send(method, env.authServiceUrl + path, headers, raw);
   } catch (error) {
-    // `untrusted` means the service showed a certificate other than AUTH_SERVICE_CA (or none a public authority signed).
-    const reason = error.name === 'TimeoutError' || error.name === 'AbortError' ? 'timeout' : /CERT|SELF_SIGNED|ALTNAME|UNABLE_TO_VERIFY/.test(error.code ?? '') ? 'untrusted' : 'unreachable';
-    console.error(JSON.stringify({ level: 'error', service: 'arcella-api', category: 'auth_service', requestId, message: reason }));
+    logProblem(requestId, { message: failureOf(error) });
     throw new ApiError(503, UNAVAILABLE);
   }
-  let data = null;
-  try {
-    data = JSON.parse(response.text);
-  } catch {
-    // An unreadable answer is handled below.
-  }
-  response.ok = response.status >= 200 && response.status < 300;
-  if (response.ok && data) return data;
-  // A server error, an unreadable answer, or the service refusing Node's own signature (a configuration problem).
+
+  const data = parse(response.text);
+  const succeeded = response.status >= 200 && response.status < 300;
+  if (succeeded && data) return data;
+  // The service refusing Node's own signature is a setup problem, not something the member did.
   const misconfigured = [401, 403].includes(response.status) && data?.message === 'Not allowed';
   if (response.status >= 500 || !data?.message || misconfigured) {
-    console.error(JSON.stringify({ level: 'error', service: 'arcella-api', category: 'auth_service', requestId, status: response.status }));
+    logProblem(requestId, { status: response.status });
     throw new ApiError(503, UNAVAILABLE);
   }
   throw Object.assign(new ApiError(response.status, data.message), { code: data.code });
