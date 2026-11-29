@@ -9,7 +9,7 @@ import { DEPARTMENTS } from '../config/hq.js';
 import { GRANTABLE, SENSITIVE, rankOf } from '../config/permissions.js';
 import { requestApproval } from '../services/approvals.js';
 import { audit } from '../services/audit.js';
-import { countingSince, measure } from '../services/metrics.js';
+import { DEPARTMENT_METRICS, countingSince, measure } from '../services/metrics.js';
 import { notify } from '../services/notify.js';
 import { disconnectDevices } from '../services/realtime.js';
 import { signOutDevices } from '../services/security.js';
@@ -70,8 +70,12 @@ export async function department(req, res) {
     Department.findOne({ key: info.key }).lean(),
   ]);
   const members = team.map(({ user, title, departments: list, _id }) => ({ _id, user, title, level: list.find((each) => each.department === info.key).level }));
-  const canEdit = headsOf(req.employee, info.key) || permissionsOf(req.user, req.employee).includes('departments:manage');
-  res.json({ ...info, members, objectives: saved?.objectives ?? [], canEdit });
+  const mine = permissionsOf(req.user, req.employee);
+  const canEdit = headsOf(req.employee, info.key) || mine.includes('departments:manage');
+  // Its figures are for its own team and people who read analytics; money figures only for finance.
+  const inside = req.employee.departments.some((each) => each.department === info.key);
+  const showFigures = info.key === 'finance' ? inside || mine.includes('finance:manage') : inside || mine.includes('analytics:read');
+  res.json({ ...info, members, objectives: saved?.objectives ?? [], canEdit, metrics: showFigures ? await measure(DEPARTMENT_METRICS[info.key]) : undefined });
 }
 
 export async function setObjectives(req, res) {

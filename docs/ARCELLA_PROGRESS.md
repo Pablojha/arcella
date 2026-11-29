@@ -36,9 +36,20 @@ Order (decided 29 November 2026): Phase 1, then communities (Phase 8), then Phas
   - [x] Removal notices tell the author why, with an appeal link. Appeals are decided by someone other than the moderator, and the member is told the outcome.
   - [x] Backfill of work that was waiting before HQ.
   - [x] Tests: an API test of the whole flow (including idempotency, escalation and backfill) and a browser test (case → move → note → remove in the queue → appeal).
-- [ ] Phase 5: governance and engineering
-- [ ] Phase 6: business operations
-- [ ] Phase 7: analytics
+- [x] **Phase 5: governance and engineering**
+  - [x] Two-person approvals: making someone an admin or super admin, granting sensitive HQ permissions (`users:ban`, `audit:read`, `employees:manage`, `departments:manage`, `flags:manage`) and the sign-up switch. Checks run again when approved; requests expire after a week; the requester never decides. While nobody else holds the power (a company of one), the change applies at once and is recorded as approved by its only holder.
+  - [x] Incidents: SEV-1…4, eight categories, the seven-stage lifecycle (forward only; review needs a root cause), commander and owner, and a timeline of every change, update, action and communication. No delete. SEV-1 and SEV-2 alert the heads of the Executive Office and Engineering.
+  - [x] Switches that really act: pause sign-ups (needs approval) and pause new communities.
+  - [x] Engineering: API uptime and memory, database ping, event backlog, deploys and checks from GitHub's public API (cached 5 min), and "not connected" for error tracking.
+  - [x] Tests: an API test (sole and two-person approvals, expiry, switches, incident rules, engineering) and a browser test (approve a promotion, run an incident, engineering page with an accessibility scan).
+- [x] **Phase 6: business operations**
+  - [x] Nine more case types on the same engine, opened by hand in HQ: partnership leads (Lead → Contacted → Qualified → Meeting → Proposal → Negotiation → Signed / Lost), feature requests, campaigns, onboarding and offboarding, releases, risks, contracts and expenses.
+  - [x] Each type declares its form once; the API checks it (by field label) and HQ draws it. Details can be edited later, with the change in the history.
+  - [x] Releases and expenses are approved by someone other than whoever opened them (expenses also need `finance:approve`). Finance shows only what people record: nothing is invented.
+- [x] **Phase 7: analytics**
+  - [x] Department figures on each department's page, each with its formula, window and source: first response and time to close (Support), time to decide a report and appeals overturned (Trust), members contributing (Community), activation (Growth), qualified pipeline and partnerships signed (Partnerships), applications reaching an offer (Careers), time to recover and change failure rate (Engineering), backlog and releases (Product), expenses paid and awaiting and high-impact risks (Finance).
+  - [x] Shown to the department and to `analytics:read`; money figures only to Finance and `finance:manage`. No figure measures one person's output.
+  - [x] Tests: an API test (field checks, pipeline moves, independent approval, department figures and who sees them) and the browser founder journey (expense refused to its opener, approved by the other founder, paid, counted in Finance).
 - [ ] Phase 9: quality and release
 
 ## Phase 1 report

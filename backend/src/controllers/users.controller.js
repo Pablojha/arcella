@@ -65,6 +65,10 @@ export async function profile(req, res) {
     Follow.exists({ follower: req.user._id, following: user._id }),
   ]);
   const self = same(user._id, req.user._id);
+  if (user.profileVisibility === 'connections' && !self && status !== 'connected' && !req.user.isAdmin) {
+    const card = Object.fromEntries(['_id', 'name', 'username', 'avatar', 'cover', 'headline', 'type', 'verified', 'profileVisibility'].map((field) => [field, user[field]]));
+    return res.json({ user: { ...card, followersCount }, limited: true, contactInfo: {}, status, following: Boolean(following), blocked: has(req.user.blocked, user._id) });
+  }
   const shows = (visibility) => self || visibility === 'everyone' || (visibility === 'connections' && status === 'connected');
   const { email, contact = {}, notificationsOff, ...visible } = user;
   const contactInfo = { email: shows(contact.emailVisibility) ? email : undefined, phone: shows(contact.phoneVisibility) ? contact.phone : undefined };

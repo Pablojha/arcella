@@ -74,6 +74,8 @@ jobs:
           CLIENT_URL: http://localhost:4173
           ADMIN_EMAIL: admin@e2e.arcella
           AUTH_RATE_LIMIT: '1000'
+          # HQ's engineering page reads GitHub; tests stay offline.
+          GITHUB_REPO: ''
         run: |
           npm ci
           nohup npm start > ../api.log 2>&1 &

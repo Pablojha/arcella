@@ -102,10 +102,13 @@ export default function UsersAdmin() {
   // The API refuses actions on yourself or on staff of your rank or above; the controls follow the same rule.
   const outranks = (member) => member._id !== me._id && rankOf(member.role) < rankOf(me.role);
 
+  // Making someone an admin or super admin may wait for a second super admin's approval.
   const setRole = async (member, role) => {
-    await toast.run(async () => {
-      patch(member, await api.patch(`/admin/users/${member._id}/role`, { role }));
-    }, `${member.name} is now: ${STAFF_ROLES.find((item) => item.value === role).label}`);
+    const result = await toast.run(() => api.patch(`/admin/users/${member._id}/role`, { role }));
+    if (!result) return;
+    if (result.approval?.status === 'pending') return toast.success('Sent for approval: another super admin has to agree');
+    patch(member, result.approval ? { role } : result);
+    toast.success(`${member.name} is now: ${STAFF_ROLES.find((item) => item.value === role).label}`);
   };
 
   const setStatus = async (member, status) => {

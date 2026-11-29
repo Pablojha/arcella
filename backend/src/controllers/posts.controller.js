@@ -1,4 +1,5 @@
 import Comment from '../models/Comment.js';
+import Collection from '../models/Collection.js';
 import Community from '../models/Community.js';
 import Connection from '../models/Connection.js';
 import Firm from '../models/Firm.js';
@@ -22,7 +23,8 @@ const FIRM = { path: 'firm', select: 'name slug logo verified' };
 const COMMUNITY = { path: 'community', select: 'name slug' };
 const REPLY_TO = { path: 'replyTo', select: 'name username' };
 const WITH_ORIGINAL = [AUTHOR, MENTIONS, FIRM, COMMUNITY, { path: 'repostOf', populate: [AUTHOR, MENTIONS, FIRM, COMMUNITY] }];
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 // Feed photos range from portrait 4:5 to landscape 1.91:1, like Instagram; anything beyond is cropped to fit.
 const MIN_ASPECT = 4 / 5;
 const MAX_ASPECT = 1.91;
@@ -67,7 +69,7 @@ async function assertCanFlag(user, college) {
 
 /** Notifies the audience of an Important post: the whole group, everyone (site admins), or the author's connections. */
 async function announce(user, post) {
-  const audience = post.college ? User.find(membersOf(post.college)).distinct('_id') : user.isAdmin ? User.find().distinct('_id') : Connection.idsOf(user._id);
+  const audience = post.college ? User.find(membersOf(post.college)).distinct('_id') : user.isAdmin && post.audience !== 'connections' ? User.find().distinct('_id') : Connection.idsOf(user._id);
   const hidden = new Set((await hiddenIds(user)).map(String));
   const users = (await audience).filter((id) => !hidden.has(String(id)));
   await notifyMany({ users, actor: user._id, type: 'important', text: excerpt(post.text), link: `/posts/${post._id}` });
@@ -80,17 +82,44 @@ async function tagsAndMentions(user, text) {
   return { tags, mentions: await User.find({ username: { $in: usernames }, _id: { $nin: await hiddenIds(user) } }).distinct('_id') };
 }
 
-/** Tells newly @mentioned members, except in college group posts they can't read. */
-async function notifyMentions(user, users, { text, link, college }) {
-  const readers = college ? await User.find({ _id: { $in: users }, ...membersOf(college) }).distinct('_id') : users;
+/** Tells newly @mentioned members, except in group or connections-only posts they can't read. */
+async function notifyMentions(user, users, { text, link, college, audience }) {
+  const circle = audience === 'connections' && new Set((await Connection.idsOf(user._id)).map(String));
+  const readers = college ? await User.find({ _id: { $in: users }, ...membersOf(college) }).distinct('_id') : circle ? users.filter((id) => circle.has(String(id))) : users;
   await notifyMany({ users: readers, actor: user._id, type: 'mention', text: excerpt(text), link });
 }
 
-/** Loads a post the viewer may see: public posts, or group posts of their own college. */
+/** Who can see a connections-only post: its author, their connections and site admins (null: everyone's posts). */
+const circleOf = async (user) => (user.isAdmin ? null : [user._id, ...(await Connection.idsOf(user._id))]);
+
+/** Filter for the posts a viewer may see, given their circle. */
+const visibleIn = (circle) => (circle ? { $or: [{ audience: { $ne: 'connections' } }, { author: { $in: circle } }] } : {});
+
+/** Loads a post the viewer may see: public posts, group posts of their own college, and connections-only posts of their connections. */
 async function readablePost(req) {
   const post = found(await Post.findById(req.params.id), 'Post');
   if (post.college) assertMember(req.user, post.college);
+  const circle = post.audience === 'connections' && (await circleOf(req.user));
+  if (circle && !circle.some((id) => same(id, post.author))) throw new ApiError(404, 'Post not found');
   return post;
+}
+
+/**
+ * The "Top" feed: posts from the last 7 days ranked by likes, comments (×2) and reposts (×3), divided by the post's age
+ * in hours plus 2, raised to 1.5, so newer posts rise and older ones fade. The same formula is shown to members.
+ */
+async function topPage(filter, { page = 1, limit = 12 }) {
+  const ranked = await Post.aggregate([
+    { $match: { ...filter, createdAt: { $gte: new Date(Date.now() - 7 * DAY_MS) } } },
+    { $addFields: { score: { $divide: [{ $add: [{ $size: '$likes' }, { $multiply: ['$commentsCount', 2] }, { $multiply: ['$repostsCount', 3] }, 1] }, { $pow: [{ $add: [{ $divide: [{ $subtract: ['$$NOW', '$createdAt'] }, HOUR_MS] }, 2] }, 1.5] }] } } },
+    { $sort: { score: -1, _id: -1 } },
+    { $skip: (page - 1) * limit },
+    { $limit: limit + 1 },
+    { $project: { _id: 1 } },
+  ]);
+  const ids = ranked.slice(0, limit).map(({ _id }) => String(_id));
+  const posts = await Post.find({ _id: { $in: ids } }).populate(WITH_ORIGINAL).lean();
+  return { items: ids.map((id) => posts.find((post) => String(post._id) === id)).filter(Boolean), hasMore: ranked.length > limit };
 }
 
 /** Members a community's moderators removed can still read it, but not post, comment or like there. */
@@ -99,14 +128,20 @@ async function assertNotBanned(user, community) {
 }
 
 export async function feed(req, res) {
-  const { scope, author, college, saved, video, tag, firm, community } = req.query;
+  const { scope, author, college, saved, video, tag, firm, community, collection } = req.query;
   if (college) assertMember(req.user, college);
-  const hidden = await hiddenIds(req.user);
-  const filter = { college: college ?? null, author: { $nin: hidden } };
+  const [hidden, circle] = await Promise.all([hiddenIds(req.user), circleOf(req.user)]);
+  const filter = { college: college ?? null, author: { $nin: hidden }, $and: [visibleIn(circle)] };
   if (video) filter.video = { $type: 'string' };
   if (tag) filter.tags = tag.toLowerCase();
   if (firm) filter.firm = firm;
   if (community) filter.community = community;
+  if (collection) {
+    filter._id = { $in: found(await Collection.findOne({ _id: collection, user: req.user._id }).lean(), 'Collection').posts };
+    // Like saved posts: group posts stay listed only while the viewer can still read that group.
+    if (req.user.isAdmin) delete filter.college;
+    else filter.college = { $in: [null, ...memberCollegeIds(req.user)] };
+  }
   if (saved) {
     filter.saves = req.user._id;
     // Saved group posts stay listed only while the viewer can still read that group.
@@ -120,7 +155,7 @@ export async function feed(req, res) {
     const [firms, communities] = await Promise.all([Firm.find({ followers: req.user._id }).distinct('_id'), Community.find({ members: req.user._id }).distinct('_id')]);
     filter.$or = [{ author: { $in: people } }, { firm: { $in: firms } }, { community: { $in: communities } }];
   }
-  const page = await paginate(Post.find(filter).sort({ _id: -1 }).populate(WITH_ORIGINAL), req.query);
+  const page = scope === 'top' && !author ? await topPage(filter, req.query) : await paginate(Post.find(filter).sort({ _id: -1 }).populate(WITH_ORIGINAL), req.query);
   res.json({ ...page, items: await cards(req.user, page.items, hidden) });
 }
 
@@ -132,7 +167,8 @@ export async function get(req, res) {
 }
 
 export async function create(req, res) {
-  const { text, college, important, aspect, firm, community } = req.body;
+  const { text, college, important, aspect, firm, community, audience } = req.body;
+  if (audience === 'connections' && (college || firm || community)) throw new ApiError(400, 'Only your own posts can be limited to your connections');
   if ([college, firm, community].filter(Boolean).length > 1) throw new ApiError(400, 'A post goes to one place: a college group, a firm page or a community');
   if (community && !(await Community.exists({ _id: community, members: req.user._id }))) throw new ApiError(403, 'Join the community to post in it');
   if (firm && !req.user.isAdmin && !(await Firm.exists({ _id: firm, ...firmsRunBy(req.user._id) }))) {
@@ -152,13 +188,14 @@ export async function create(req, res) {
     firm,
     community,
     college,
+    audience,
     important,
     images: await saveFiles(images, 'posts'),
     aspect: images.length && aspect ? Math.min(Math.max(aspect, MIN_ASPECT), MAX_ASPECT) : undefined,
     video: video && (await saveFile(video, 'posts')),
   });
   if (important) await announce(req.user, post);
-  await notifyMentions(req.user, mentions, { text, link: `/posts/${post._id}`, college });
+  await notifyMentions(req.user, mentions, { text, link: `/posts/${post._id}`, college, audience });
   await post.populate([AUTHOR, MENTIONS, FIRM, COMMUNITY]);
   const [card] = await cards(req.user, [post.toObject()]);
   res.status(201).json(card);
@@ -174,7 +211,7 @@ export async function update(req, res) {
   const added = mentions.filter((id) => !post.mentions.some((old) => same(old, id)));
   post.set({ text, tags, mentions, editedAt: new Date() });
   await post.save();
-  await notifyMentions(req.user, added, { text, link: `/posts/${post._id}`, college: post.college });
+  await notifyMentions(req.user, added, { text, link: `/posts/${post._id}`, college: post.college, audience: post.audience });
   await post.populate(WITH_ORIGINAL);
   const [card] = await cards(req.user, [post.toObject()]);
   res.json(card);
@@ -205,6 +242,7 @@ export async function repost(req, res) {
   const post = await readablePost(req);
   const original = post.repostOf ? found(await Post.findById(post.repostOf), 'Post') : post;
   if (original.college) throw new ApiError(400, 'College group posts stay inside the group');
+  if (original.audience === 'connections') throw new ApiError(400, 'Posts for connections only stay with them');
   const text = req.body.text || undefined;
   const { tags, mentions } = await tagsAndMentions(req.user, text);
   if (!text && (await Post.exists({ author: req.user._id, repostOf: original._id, text: null }))) throw new ApiError(409, 'You already reposted this');
@@ -249,7 +287,7 @@ export async function addComment(req, res) {
   if (!target || !same(target.author, post.author)) await notify({ ...note, user: post.author, type: 'comment' });
   // Mentioned people hear about it once: not again when they already got a comment or reply notice.
   const told = [target?.author, post.author].filter(Boolean);
-  await notifyMentions(req.user, mentions.filter((id) => !told.some((other) => same(other, id))), { text, link: note.link, college: post.college });
+  await notifyMentions(req.user, mentions.filter((id) => !told.some((other) => same(other, id))), { text, link: note.link, college: post.college, audience: post.audience });
   await comment.populate([AUTHOR, REPLY_TO, MENTIONS]);
   res.status(201).json(commentCard(req.user, comment.toObject()));
 }

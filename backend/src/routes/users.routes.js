@@ -34,6 +34,9 @@ const profileSchema = z.object({
   skills: list(30),
   experience: z.array(experience).max(20).optional(),
   languages: list(10, 40),
+  achievements: list(10, 160),
+  interests: list(15, 40),
+  profileVisibility: z.enum(['members', 'connections']).optional(),
   certifications: z.array(certification).max(20).optional(),
   contact: z
     .object({

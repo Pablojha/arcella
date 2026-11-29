@@ -1291,7 +1291,7 @@ test('turns reports, requests, verifications and new firms into HQ cases that fo
   await Employee.create({ user: omar.user._id, title: 'Designer', departments: [{ department: 'product' }], status: 'active' });
   const setup = await call('POST', '/auth/2fa/setup', { token: omar.token });
   await call('POST', '/auth/2fa/enable', { token: omar.token, body: { code: _codeAt(setup.secret, Math.floor(Date.now() / 30_000)) } });
-  assert.deepEqual((await call('GET', '/hq/v1/cases', { token: omar.token })).types, []);
+  assert.deepEqual((await call('GET', '/hq/v1/cases', { token: omar.token })).types.map((type) => [type.value, type.canCreate]), [['feature_request', false]]);
   await call('GET', url, { token: omar.token, status: 404 });
 
   // Overdue cases become urgent once; repeated events and backfills never open a second case.
@@ -1321,6 +1321,7 @@ test('asks a second person to approve high-risk changes, and keeps incidents, sw
 
   // Once a second super admin uses two-factor sign-in, the next promotion waits for them.
   const boss = await call('POST', '/auth/login', { body: { email: 'boss@test.arcella', password: 'password123' } });
+  people.boss = boss;
   const { secret } = await call('POST', '/auth/2fa/setup', { token: boss.token });
   await call('POST', '/auth/2fa/enable', { token: boss.token, body: { code: code(secret) } });
   const asked = await call('PATCH', `/admin/users/${zeke.user._id}/role`, { token: admin.token, body: { role: 'admin' }, status: 202 });
@@ -1380,6 +1381,106 @@ test('asks a second person to approve high-risk changes, and keeps incidents, sw
   const { metrics } = await call('GET', '/hq/v1/overview', { token: admin.token });
   assert.equal(metrics.find((metric) => metric.key === 'incidentsOpen').value, 0);
   assert.ok(metrics.find((metric) => metric.key === 'approvalsPending').value >= 0);
+});
+
+test('runs partnerships, releases and expenses as cases with checked details, and shows each department its figures', async () => {
+  const { admin, boss, omar } = people;
+  const open = (body, token = admin.token, status) => call('POST', '/hq/v1/cases', { token, body, ...(status && { status }) });
+  const move = (item, to, token = admin.token, status) => call('POST', `/hq/v1/cases/${item._id}/transition`, { token, body: { to }, ...(status && { status }) });
+
+  // A partnership lead's details are checked against its form, then it moves along the pipeline.
+  assert.equal((await open({ type: 'lead', title: 'CEPT', fields: { kind: 'college' } }, admin.token, 400)).message, 'Organisation is required');
+  assert.equal((await open({ type: 'lead', title: 'CEPT', fields: { organisation: 'CEPT University', kind: 'college', email: 'nope' } }, admin.token, 400)).message, 'Contact email is invalid');
+  await open({ type: 'lead', title: 'CEPT', fields: { organisation: 'CEPT', kind: 'college', budget: 5 } }, admin.token, 400);
+  await open({ type: 'moderation', title: 'By hand' }, admin.token, 400);
+  const lead = await open({ type: 'lead', title: 'CEPT University', fields: { organisation: 'CEPT University', kind: 'college', contact: 'Dean', email: 'dean@cept.example', followUp: '2026-12-15' } });
+  assert.deepEqual([lead.status, lead.department, lead.fields.organisation, lead.form.length], ['lead', 'partnerships', 'CEPT University', 5]);
+  await move(lead, 'signed', admin.token, 400);
+  await move(lead, 'contacted');
+  await move(lead, 'qualified');
+  const edited = await call('PATCH', `/hq/v1/cases/${lead._id}`, { token: admin.token, body: { fields: { contact: 'Prof. Shah' } } });
+  assert.deepEqual([edited.fields.contact, edited.fields.organisation], ['Prof. Shah', 'CEPT University']);
+
+  // Releases and expenses are approved by someone other than whoever opened them.
+  const release = await open({ type: 'release', title: 'HQ phase 5', fields: { version: 'hq-5', rollback: 'Redeploy the previous commit' } });
+  await move(release, 'approved', admin.token, 403);
+  await move(release, 'approved', boss.token);
+  await call('POST', '/hq/v1/cases', { token: omar.token, body: { type: 'expense', title: 'Render', fields: { amount: 700, payee: 'Render', category: 'hosting' } }, status: 403 });
+  const expense = await open({ type: 'expense', title: 'Domain name', fields: { amount: '1200', payee: 'Registrar', category: 'hosting' } });
+  assert.equal(expense.fields.amount, 1200);
+  await move(expense, 'approved', admin.token, 403);
+  await move(expense, 'approved', boss.token);
+  await move(expense, 'paid');
+
+  // Each department's page carries its own figures, from real records; money figures only for finance.
+  const department = (key, token = admin.token) => call('GET', `/hq/v1/departments/${key}`, { token });
+  const figure = (page, key) => page.metrics.find((metric) => metric.key === key);
+  assert.equal(figure(await department('finance'), 'expensesPaid30').value, 1200);
+  assert.equal(figure(await department('partnerships'), 'pipeline').value, 1);
+  assert.equal(typeof figure(await department('support'), 'supportFirstResponse').value, 'number');
+  assert.equal(typeof figure(await department('trust'), 'reportResolution').value, 'number');
+  assert.match(figure(await department('engineering'), 'changeFailure').unavailable, /No releases finished/);
+  assert.equal('metrics' in (await department('finance', omar.token)), false);
+  assert.ok((await department('product', omar.token)).metrics.length);
+  assert.equal((await call('GET', '/hq/v1/overview', { token: admin.token })).metrics.some((metric) => metric.key === 'supportFirstResponse'), false);
+});
+
+test('keeps connections-only posts and profiles to connections, ranks a Top feed, and takes recommendations, collections and announcements', async () => {
+  const { admin } = people;
+  const [nia, pia, otto] = await Promise.all([join('niamh', 'Nia Shah', 'professional'), join('piali', 'Pia Das', 'student'), join('ottoman', 'Otto Lal', 'student')]);
+  await call('POST', `/connections/${pia.user._id}`, { token: nia.token });
+  await call('POST', `/connections/${nia.user._id}/accept`, { token: pia.token });
+
+  // A connections-only post reaches connections and nobody else, and can't be reposted out of the circle.
+  const close = await call('POST', '/posts', { token: nia.token, form: { text: 'Studio crit notes, just for you all', audience: 'connections' } });
+  await call('GET', `/posts/${close._id}`, { token: pia.token });
+  await call('GET', `/posts/${close._id}`, { token: otto.token, status: 404 });
+  await call('POST', `/posts/${close._id}/like`, { token: otto.token, status: 404 });
+  assert.equal((await call('GET', `/posts?author=${nia.user._id}`, { token: otto.token })).items.length, 0);
+  assert.equal((await call('GET', `/posts?author=${nia.user._id}`, { token: pia.token })).items.length, 1);
+  await call('POST', `/posts/${close._id}/repost`, { token: pia.token, body: {}, status: 400 });
+  await call('POST', '/posts', { token: nia.token, form: { text: 'Mixed', audience: 'connections', firm: (await call('POST', '/firms', { token: nia.token, form: { name: 'Shah Studio' } }))._id }, status: 400 });
+
+  // Top ranks by likes, comments and reposts over age, so a liked post rises above a newer quiet one.
+  const liked = await call('POST', '/posts', { token: otto.token, form: { text: 'Hand-drawn section of the Barbican' } });
+  const quiet = await call('POST', '/posts', { token: otto.token, form: { text: 'Lunch' } });
+  for (const member of [nia, pia, admin]) await call('POST', `/posts/${liked._id}/like`, { token: member.token });
+  const top = (await call('GET', '/posts?scope=top&limit=50', { token: pia.token })).items.map((post) => post._id);
+  assert.ok(top.indexOf(liked._id) < top.indexOf(quiet._id));
+
+  // A connections-only profile shows strangers only its name card.
+  await call('PATCH', '/users/me', { token: nia.token, body: { bio: 'Housing architect', achievements: ['NASA trophy 2025, first prize'], interests: ['Housing', 'Brick'], profileVisibility: 'connections' } });
+  const stranger = await call('GET', `/users/${nia.user.username}`, { token: otto.token });
+  assert.deepEqual([stranger.limited, stranger.user.bio, stranger.user.name], [true, undefined, 'Nia Shah']);
+  const friend = await call('GET', `/users/${nia.user.username}`, { token: pia.token });
+  assert.deepEqual([friend.limited, friend.user.bio, friend.user.interests], [undefined, 'Housing architect', ['Housing', 'Brick']]);
+
+  // Connections write recommendations; they show once the recipient approves.
+  await call('POST', `/users/${nia.user._id}/recommendations`, { token: otto.token, body: { relationship: 'Classmate', text: 'Brilliant at housing design and model making.' }, status: 403 });
+  const written = await call('POST', `/users/${nia.user._id}/recommendations`, { token: pia.token, body: { relationship: 'Studio partner', text: 'Nia led our housing studio with care and rigour.' } });
+  assert.equal((await call('GET', `/users/${nia.user._id}/recommendations`, { token: otto.token })).items.length, 0);
+  assert.equal((await call('GET', `/users/${nia.user._id}/recommendations`, { token: nia.token })).items[0].status, 'pending');
+  await call('PATCH', `/recommendations/${written._id}`, { token: pia.token, body: { status: 'shown' }, status: 404 });
+  await call('PATCH', `/recommendations/${written._id}`, { token: nia.token, body: { status: 'shown' } });
+  assert.equal((await call('GET', `/users/${nia.user._id}/recommendations`, { token: otto.token })).items[0].author.username, pia.user.username);
+
+  // Collections group saved posts, privately.
+  const collection = await call('POST', '/collections', { token: pia.token, body: { name: 'Sections' } });
+  assert.equal((await call('PUT', `/collections/${collection._id}/posts/${liked._id}`, { token: pia.token })).inCollection, true);
+  assert.equal((await call('GET', `/posts?collection=${collection._id}`, { token: pia.token })).items[0]._id, liked._id);
+  assert.equal((await call('GET', `/posts/${liked._id}`, { token: pia.token })).saved, true);
+  await call('GET', `/posts?collection=${collection._id}`, { token: otto.token, status: 404 });
+  await call('DELETE', `/collections/${collection._id}`, { token: pia.token });
+
+  // Announcements reach every member as a banner and a notification, until they end.
+  await call('POST', '/hq/v1/announcements', { token: admin.token, body: { title: 'Phishing', link: 'https://evil.example', until: new Date(Date.now() + 86_400_000) }, status: 400 });
+  await call('POST', '/hq/v1/announcements', { token: otto.token, body: { title: 'Hi', until: new Date(Date.now() + 86_400_000) }, status: 403 });
+  const news = await call('POST', '/hq/v1/announcements', { token: admin.token, body: { title: 'Communities are here', body: 'Start one for your topic.', link: '/communities', until: new Date(Date.now() + 86_400_000) } });
+  assert.equal((await call('GET', '/announcements/current', { token: otto.token })).announcement.title, 'Communities are here');
+  assert.ok((await call('GET', '/notifications', { token: otto.token })).items.some((item) => item.type === 'announcement'));
+  await call('POST', `/hq/v1/announcements/${news._id}/end`, { token: admin.token });
+  assert.equal((await call('GET', '/announcements/current', { token: otto.token })).announcement, null);
+  await call('GET', '/api-that-does-not-exist', { status: 404 });
 });
 
 test('searches people, projects, jobs, firms, communities and questions in one go', async () => {

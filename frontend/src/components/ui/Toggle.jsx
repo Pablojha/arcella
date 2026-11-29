@@ -1,8 +1,8 @@
 import { motion } from 'framer-motion';
 
-export default function Toggle({ checked, onChange, label, hint }) {
+export default function Toggle({ checked, onChange, label, hint, disabled = false }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="flex w-full items-center justify-between gap-4 text-left">
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className="flex w-full items-center justify-between gap-4 text-left disabled:cursor-not-allowed disabled:opacity-60">
       <span className="min-w-0">
         <span className="block text-sm font-medium">{label}</span>
         {hint && <span className="block text-xs text-muted">{hint}</span>}

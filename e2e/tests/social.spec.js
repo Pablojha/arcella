@@ -48,7 +48,8 @@ test('hashtags and mentions link up, posts can be edited, members follow each ot
   // Ana switches off likes; the choice is kept, and likes no longer notify her.
   await page.goto('/settings');
   const likes = page.getByRole('switch', { name: 'Likes and appreciations' });
-  await likes.click();
+  // The switch saves in the background; wait for the save before reloading.
+  await Promise.all([page.waitForResponse((response) => response.url().endsWith('/users/me/notifications') && response.ok()), likes.click()]);
   await expect(likes).toHaveAttribute('aria-checked', 'false');
   await page.reload();
   await expect(page.getByRole('switch', { name: 'Likes and appreciations' })).toHaveAttribute('aria-checked', 'false');

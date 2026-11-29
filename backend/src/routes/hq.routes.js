@@ -3,6 +3,7 @@ import { CASE_KEYS, PRIORITIES } from '../config/cases.js';
 import { DEPARTMENT_KEYS, INCIDENT_CATEGORIES, INCIDENT_STAGES, LEVELS, SEVERITIES } from '../config/hq.js';
 import { GRANTABLE } from '../config/permissions.js';
 import * as cases from '../controllers/cases.controller.js';
+import * as extras from '../controllers/extras.controller.js';
 import * as governance from '../controllers/governance.controller.js';
 import * as ctrl from '../controllers/hq.controller.js';
 import { auth, can, staff } from '../middleware/auth.js';
@@ -52,8 +53,9 @@ router.get('/employees/:id', ctrl.employee);
 router.post('/employees/invite', can('employees:manage'), writeLimiter, validate(inviteSchema), ctrl.invite);
 router.patch('/employees/:id', can('employees:manage'), writeLimiter, validate(updateSchema), ctrl.updateEmployee);
 router.get('/cases', validate(listQuery({ type: z.enum(CASE_KEYS).optional(), mine: bool, done: bool, overdue: bool }), 'query'), cases.list);
+router.post('/cases', writeLimiter, validate(z.object({ type: z.enum(CASE_KEYS), title: required(160, 3), priority: z.enum(PRIORITIES).optional(), due: z.coerce.date().optional(), fields: z.record(z.string(), z.unknown()).optional() })), cases.create);
 router.get('/cases/:id', cases.get);
-router.patch('/cases/:id', writeLimiter, validate(z.object({ assignee: optionalId, priority: z.enum(PRIORITIES).optional(), due: z.coerce.date().optional() })), cases.update);
+router.patch('/cases/:id', writeLimiter, validate(z.object({ assignee: optionalId, priority: z.enum(PRIORITIES).optional(), due: z.coerce.date().optional(), fields: z.record(z.string(), z.unknown()).optional() })), cases.update);
 router.post('/cases/:id/transition', writeLimiter, validate(z.object({ to: required(30), note: text(1000).optional() })), cases.transition);
 router.post('/cases/:id/notes', writeLimiter, validate(z.object({ text: required(2000) })), cases.addNote);
 router.get('/approvals', validate(listQuery({ status: z.enum(['pending', 'approved', 'rejected', 'expired']).optional() }), 'query'), governance.approvals);
@@ -66,6 +68,9 @@ router.post('/incidents/:id/timeline', can('incidents:manage'), writeLimiter, va
 router.get('/engineering', can('system:read'), governance.engineering);
 router.get('/flags', can('system:read'), governance.flags);
 router.put('/flags/:key', can('flags:manage'), validate(z.object({ enabled: z.boolean() })), governance.setFeatureFlag);
+router.get('/announcements', can('announcements:send'), validate(listQuery(), 'query'), extras.announcements);
+router.post('/announcements', can('announcements:send'), writeLimiter, validate(z.object({ title: required(120, 3), body: text(600).optional(), link: z.string().regex(/^\/[\w\-/?=&.]*$/, 'Use a link inside Arcella, like /communities').max(200).optional(), until: z.coerce.date().refine((date) => date > new Date(), 'Choose an end in the future') })), extras.announce);
+router.post('/announcements/:id/end', can('announcements:send'), extras.endAnnouncement);
 router.post('/employees/:id/offboard', can('employees:manage'), validate(z.object({ reason: required(300) })), ctrl.offboard);
 
 export default router;

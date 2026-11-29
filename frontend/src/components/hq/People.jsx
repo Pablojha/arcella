@@ -69,12 +69,13 @@ function Employee({ id, departments, colleagues, onChanged }) {
   const { data: person, setData } = useApi(`/hq/v1/employees/${id}`);
   if (!person) return <p className="text-sm text-muted">Loading…</p>;
   const nameOf = (key) => departments.find((department) => department.key === key)?.name ?? key;
-  const save = (changes, message) =>
-    toast.run(async () => {
-      const saved = await api.patch(`/hq/v1/employees/${id}`, changes);
-      setData((current) => ({ ...current, ...saved }));
-      onChanged();
-    }, message);
+  const save = async (changes, message) => {
+    const saved = await toast.run(() => api.patch(`/hq/v1/employees/${id}`, changes));
+    if (!saved) return;
+    setData((current) => ({ ...current, ...saved }));
+    onChanged();
+    toast.success(saved.approval?.status === 'pending' ? 'Sent for approval: that permission needs a second person' : message);
+  };
   const togglePermission = (permission) => save({ permissions: person.permissions.includes(permission) ? person.permissions.filter((each) => each !== permission) : [...person.permissions, permission] }, 'Permissions saved');
   const offboard = async () => {
     const reason = window.prompt(`Why is ${person.user.name} leaving? This ends their HQ access and signs them out everywhere.`);

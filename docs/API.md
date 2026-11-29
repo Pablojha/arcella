@@ -205,7 +205,7 @@ Connect to the API origin with `auth: { token }`. Each socket joins its member's
 | GET | `/api/admin/stats` | staff · `stats:read` | live counts, `joined7`, `joined30`, `active7` and 12 weeks of sign-ups (`growth`) |
 | GET | `/api/admin/users` | staff · `users:read` | users (`q`, `college`, `role`, `status`) |
 | GET | `/api/admin/users/:id` | staff · `users:read` | one member: account state, reports about them, recent sign-ins, staff actions |
-| PATCH | `/api/admin/users/:id/role` | staff · `roles:manage` | set `role`; never your own, never at or above your rank, never an `ADMIN_EMAIL` address |
+| PATCH | `/api/admin/users/:id/role` | staff · `roles:manage` | set `role`; never your own, never at or above your rank, never an `ADMIN_EMAIL` address. `admin` and `super_admin` answer 202 with an `approval` for a second super admin (applied at once only while nobody else could approve) |
 | POST | `/api/admin/users/:id/status` | staff · `users:suspend` (ban and unban: `users:ban`) | `status` `suspended` (with `days` 1 to 365), `banned` or `active`, plus a `reason`; signs the account out everywhere |
 | POST | `/api/admin/users/:id/verify` | staff · `users:verify` | verifyUser |
 | DELETE | `/api/admin/users/:id/verify` | staff · `users:verify` | revokeUser |
@@ -223,17 +223,26 @@ Connect to the API origin with `auth: { token }`. Each socket joins its member's
 | POST | `/api/hq/v1/invitation/accept` · `/decline` | invited member | answer an invitation |
 | GET | `/api/hq/v1/overview` | HQ · `analytics:read` | the command centre: every figure with `label`, `window`, `source`, `formula` and `value`, or `unavailable` with the reason; `countingSince` |
 | GET | `/api/hq/v1/departments` | HQ | the ten departments with responsibilities, heads and team `size` |
-| GET | `/api/hq/v1/departments/:key` | HQ | one department: `members` with their level, `objectives`, `canEdit` |
+| GET | `/api/hq/v1/departments/:key` | HQ | one department: `members` with their level, `objectives`, `canEdit`, and its `metrics` for its own team and `analytics:read` (Finance's only for its team and `finance:manage`) |
 | PUT | `/api/hq/v1/departments/:key/objectives` | the department's heads, or `departments:manage` | replace its objectives (up to 20) |
 | GET | `/api/hq/v1/employees` | HQ | the directory (`status` active, invited or offboarded; `department`) |
 | GET | `/api/hq/v1/employees/:id` | HQ | one employee; recent `activity` only for themselves and `employees:manage` |
 | POST | `/api/hq/v1/employees/invite` | HQ · `employees:manage` | invite an existing account by `email`, with `title`, `department` and `level` |
 | PATCH | `/api/hq/v1/employees/:id` | HQ · `employees:manage` | `title`, `departments`, `manager`, `permissions`: never your own record, and only permissions you hold yourself |
 | GET | `/api/hq/v1/cases` | HQ | cases of the kinds the viewer's permissions or departments cover (`type`, `mine`, `overdue`, `done`), open ones by due time, plus the `types` they can see |
+| POST | `/api/hq/v1/cases` | the type's permission | open a case by hand for a manual type (`lead`, `feature_request`, `campaign`, `onboarding`, `offboarding`, `release`, `risk`, `contract`, `expense`): `type`, `title`, `priority`, `due`, and `fields` checked against the type's form |
 | GET | `/api/hq/v1/cases/:id` | HQ, same scope | one case with `notes`, `history`, `moves` the viewer may make, `canWork`, `overdue` |
-| PATCH | `/api/hq/v1/cases/:id` | the type's permission | `assignee` (a colleague whose permissions cover it; they're notified), `priority`, `due` |
+| PATCH | `/api/hq/v1/cases/:id` | the type's permission | `assignee` (a colleague whose permissions cover it; they're notified), `priority`, `due`, and for manual types `fields` |
 | POST | `/api/hq/v1/cases/:id/transition` | the type's permission | `{ to, note }` along an allowed move; an appeal can't be decided by the moderator who made the decision |
 | POST | `/api/hq/v1/cases/:id/notes` | the type's permission | an internal note |
+| GET | `/api/hq/v1/approvals` | HQ | requests the viewer may decide, plus their own (`status`; default all), each with `canDecide` |
+| POST | `/api/hq/v1/approvals/:id/decision` | HQ, holding the request's permission, not its requester | `{ approve, reason }`: checks run again and the change is applied; expired requests answer 410 |
+| GET | `/api/hq/v1/incidents` · `/:id` | HQ | incidents (`open`), one with its timeline |
+| POST | `/api/hq/v1/incidents` | HQ · `incidents:manage` | open one (`title`, `severity` SEV-1…4, `category`, `services`, `affected`); SEV-1 and SEV-2 alert the Executive and Engineering heads |
+| PATCH | `/api/hq/v1/incidents/:id` | HQ · `incidents:manage` | `status` (forward only; `reviewed` needs `rootCause`), `commander`, `owner`, `severity`, `services`, `affected`, `rootCause`, `preventive`; each change is added to the timeline |
+| POST | `/api/hq/v1/incidents/:id/timeline` | HQ · `incidents:manage` | add an `update`, `action` or `communication` |
+| GET | `/api/hq/v1/engineering` | HQ · `system:read` | API uptime and memory, database ping, event counts, recent commits and checks on GitHub (`GITHUB_REPO`), and what isn't connected |
+| GET | `/api/hq/v1/flags` · PUT `/:key` | HQ · `system:read` / `flags:manage` | switches (`signups_paused` needs approval; `communities_paused`) |
 | POST | `/api/hq/v1/employees/:id/offboard` | HQ · `employees:manage` | with a `reason`: ends HQ access and grants, removes any site role below yours, signs out every device |
 
 ## Roles
@@ -244,8 +253,8 @@ Site staff roles, each with every permission of the roles before it (`backend/sr
 |---|---|
 | `support` | `admin:access`, `users:read`, `reports:read`, `stats:read`, `support:read`, `support:answer` |
 | `moderator` | `reports:resolve`, `users:suspend`, `jobs:moderate` |
-| `admin` | `users:verify`, `users:ban`, `colleges:manage`, `firms:moderate`, `audit:read`, `analytics:read` (and `isAdmin`, which ownership checks across the API use) |
-| `super_admin` | `roles:manage`, `employees:manage`, `departments:manage`. Addresses in `ADMIN_EMAIL` are always super admins. |
+| `admin` | `users:verify`, `users:ban`, `colleges:manage`, `firms:moderate`, `audit:read`, `analytics:read`, `incidents:manage`, `flags:manage`, `system:read` (and `isAdmin`, which ownership checks across the API use) |
+| `super_admin` | `roles:manage`, `employees:manage`, `departments:manage`, `partnerships:manage`, `product:manage`, `growth:manage`, `releases:approve`, `finance:manage`, `finance:approve`. Addresses in `ADMIN_EMAIL` are always super admins. |
 
 **Arcella HQ** (`/api/hq/v1`) is for members with an active employee record (`Employee`). Staff with a site role get one the first time they need it. Everything except `/me` also needs two-factor sign-in. Permissions granted to an employee in HQ count, on top of their role's, only while two-factor sign-in is on.
 

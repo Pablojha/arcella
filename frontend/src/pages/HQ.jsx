@@ -1,7 +1,10 @@
 import { Building2, MailOpen, ShieldCheck } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import Approvals from '../components/hq/Approvals';
 import Cases from '../components/hq/Cases';
 import Departments from '../components/hq/Departments';
+import Engineering from '../components/hq/Engineering';
+import Incidents from '../components/hq/Incidents';
 import Overview from '../components/hq/Overview';
 import People from '../components/hq/People';
 import Button from '../components/ui/Button';
@@ -21,6 +24,9 @@ const TABS = [
   { value: 'cases', label: 'Workflows', Panel: Cases },
   { value: 'people', label: 'People', Panel: People },
   { value: 'departments', label: 'Departments', Panel: Departments },
+  { value: 'approvals', label: 'Approvals', Panel: Approvals },
+  { value: 'incidents', label: 'Incidents', Panel: Incidents },
+  { value: 'engineering', label: 'Engineering', permission: 'system:read', Panel: Engineering },
 ];
 
 function Invitation({ invitation, onAnswered }) {

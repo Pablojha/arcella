@@ -38,6 +38,16 @@ export async function verifyAt(member, query, details) {
   return college;
 }
 
+/** Turns on two-factor sign-in for `member` (codes made from the secret, as an app would). Returns their recovery codes. */
+export async function twoFactor(member) {
+  const { _codeAt } = await import('../../backend/src/services/totp.js');
+  const { secret } = await api('POST', '/auth/2fa/setup', { token: member.token });
+  return (await api('POST', '/auth/2fa/enable', { token: member.token, body: { code: _codeAt(secret, Math.floor(Date.now() / 30_000)) } })).recoveryCodes;
+}
+
+/** Turns it off again with a recovery code, so a test's super admins can't approve another test's requests. */
+export const dropTwoFactor = (member, codes) => api('POST', '/auth/2fa/disable', { token: member.token, body: { password: PASSWORD, code: codes.at(-1) } });
+
 /** The site admin from the API's ADMIN_EMAIL list: created on the first run, signed in on later ones. */
 export async function adminMember() {
   try {

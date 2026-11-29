@@ -25,6 +25,8 @@ const postSchema = new Schema(
     tags: [String],
     mentions: [ref('User')],
     editedAt: Date,
+    // `connections`: only the author's connections (and site admins) can see it.
+    audience: { type: String, enum: ['everyone', 'connections'], default: 'everyone' },
   },
   { timestamps: true },
 );

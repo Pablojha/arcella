@@ -2,7 +2,7 @@ import Case from '../models/Case.js';
 import User from '../models/User.js';
 import { CARD } from '../config/constants.js';
 import { CASE_KEYS, CASE_TYPES } from '../config/cases.js';
-import { moveCase } from '../services/cases.js';
+import { checkFields, moveCase, openCase } from '../services/cases.js';
 import { notify } from '../services/notify.js';
 import { employeeFor, permissionsOf } from '../services/staff.js';
 import { ApiError, found } from '../utils/errors.js';
@@ -24,6 +24,7 @@ const mayWork = (req, item) => permissionsOf(req.user, req.employee).includes(CA
 const view = (req, item) => ({
   ...item,
   label: CASE_TYPES[item.type].label,
+  form: CASE_TYPES[item.type].form,
   overdue: !item.closedAt && item.due < new Date(),
   canWork: mayWork(req, item),
   moves: mayWork(req, item) ? (CASE_TYPES[item.type].moves[item.status] ?? []) : [],
@@ -46,7 +47,19 @@ export async function list(req, res) {
   if (mine) filter.assignee = req.user._id;
   if (overdue) filter.due = { $lt: new Date() };
   const page = await paginate(Case.find(filter).select('-notes -history -fields').populate('assignee', CARD).sort({ due: 1, _id: -1 }), req.query);
-  res.json({ ...page, items: page.items.map((item) => view(req, item)), types: types.map((key) => ({ value: key, label: CASE_TYPES[key].label })) });
+  res.json({ ...page, items: page.items.map((item) => view(req, item)), types: types.map((key) => ({ value: key, label: CASE_TYPES[key].label, form: CASE_TYPES[key].form, canCreate: Boolean(CASE_TYPES[key].manual) && mayWork(req, { type: key }) })) });
+}
+
+/** Opens a case by hand, for the kinds of work HQ runs itself (partnerships, product, growth, people, releases, finance). */
+export async function create(req, res) {
+  const { type, title, priority, due, fields } = req.body;
+  if (!CASE_TYPES[type].manual) throw new ApiError(400, `A ${CASE_TYPES[type].label.toLowerCase()} opens on its own from the platform`);
+  if (!mayWork(req, { type })) throw new ApiError(403, "Your permissions don't cover this kind of case");
+  const item = await openCase({ type, title, priority, fields: checkFields(type, fields), actor: req.user._id });
+  if (due) item.due = due;
+  await item.save();
+  res.status(201);
+  await respond(req, res, item);
 }
 
 export async function get(req, res) {
@@ -58,7 +71,12 @@ export async function get(req, res) {
 /** Assigns (to a colleague whose permissions cover the case), or changes priority or due date. Each change is in the history. */
 export async function update(req, res) {
   const item = await load(req);
-  const { assignee, priority, due } = req.body;
+  const { assignee, priority, due, fields } = req.body;
+  if (fields) {
+    if (!CASE_TYPES[item.type].manual) throw new ApiError(400, 'The details of this case come from the platform');
+    item.fields = { ...item.fields, ...checkFields(item.type, fields, true) };
+    item.history.push({ actor: req.user._id, action: 'details changed', note: Object.keys(fields).join(', ') });
+  }
   if (assignee) {
     const user = await User.findById(assignee).select('name role twoFactor');
     const employee = user && (await employeeFor(user));
@@ -78,15 +96,21 @@ export async function update(req, res) {
 }
 
 /**
- * Moves a case along one of its type's allowed moves, with a note. An appeal is decided by someone other than the
- * moderator whose decision is appealed, and the member is told the outcome.
+ * Moves a case along one of its type's allowed moves, with a note. Independent moves (deciding an appeal, approving a
+ * release or an expense) need someone other than the person they check, and the member is told an appeal's outcome.
  */
 export async function transition(req, res) {
   const item = await load(req);
   const { to, note } = req.body;
   const type = CASE_TYPES[item.type];
   if (!(type.moves[item.status] ?? []).includes(to)) throw new ApiError(400, `A ${type.label.toLowerCase()} can't move from ${item.status} to ${to} here`);
-  if (type.independent && same(item.fields.decidedBy, req.user._id)) throw new ApiError(403, 'Someone other than the moderator who made the decision must decide the appeal');
+  const rule = type.independent;
+  if (rule?.to.includes(to)) {
+    if (same(rule.of === 'opener' ? item.history[0]?.actor : item.fields.decidedBy, req.user._id)) {
+      throw new ApiError(403, rule.of === 'opener' ? 'Someone other than the person who opened it must decide' : 'Someone other than the moderator who made the decision must decide the appeal');
+    }
+    if (rule.permission && !permissionsOf(req.user, req.employee).includes(rule.permission)) throw new ApiError(403, "Your permissions don't cover this decision");
+  }
   await moveCase(item, to, { actor: req.user._id, note });
   if (item.type === 'appeal' && item.closedAt) await notify({ user: item.fields.member, actor: req.user._id, type: 'appeal_decided', text: `${to === 'overturned' ? 'Your appeal was accepted' : 'The decision stands'}${note ? `: ${note}` : ''}`, link: '/help?tab=requests' });
   await respond(req, res, item);

@@ -39,10 +39,10 @@ MongoDB (Atlas M0, one database), accessed only through Mongoose models in `back
 | `DailyActive` ✅ | `{ user, day }`, unique; written at most once a day per member by the `auth` middleware | DAU, MAU, retention and activation. Kept 400 days (TTL). |
 | `Department` ✅ | `key` (unique), `objectives[]` (title, metric, target, due, done), `updatedBy` | Names and responsibilities live in `config/hq.js`; heads are employees with level `head`. |
 | `Employee` ✅ | `user → User` (unique), `title`, `departments[]` with a level each (head, lead, member, intern), `manager → Employee`, `permissions[]`, `status` (invited, active, offboarded), dates | Linked to the canonical User; private HR fields are never added to User. |
-| `Case` ✅ | The workflow engine: `type`, `department`, `title`, `status`, `priority`, `owner`, `assignee`, `due`, `subject` (type and id of any canonical record), `fields` (validated per type), `notes[]` (internal), `history[]` (append-only), `resolution` | One collection serves support, moderation, appeals, verification, CRM, feature requests, onboarding and the rest; see the plan. |
-| `Approval` | `action`, `payload`, `requestedBy`, `decidedBy` (must differ), `status`, `reason`, `expiresAt` | Two-person rule for high-risk actions. |
-| `Incident` | `code` (INC-n), `severity`, `category`, `services[]`, `commander`, `owner`, `status` (lifecycle), `timeline[]` (append-only), `rootCause`, `actions[]` | Never deleted; edits are added to the timeline. |
-| `FeatureFlag` | `key`, `enabled`, `audience` (staff, percentage), `updatedBy` | |
+| `Case` ✅ | The workflow engine (14 types: 5 fed by the platform, 9 opened by hand): `type`, `department`, `title`, `status`, `priority`, `owner`, `assignee`, `due`, `subject` (type and id of any canonical record), `fields` (validated per type), `notes[]` (internal), `history[]` (append-only), `resolution` | One collection serves support, moderation, appeals, verification, CRM, feature requests, onboarding and the rest; see the plan. |
+| `Approval` ✅ | `action`, `payload`, `requestedBy`, `decidedBy` (must differ), `status`, `reason`, `expiresAt` | Two-person rule for high-risk actions. |
+| `Incident` ✅ | `code` (INC-n), `severity`, `category`, `services[]`, `commander`, `owner`, `status` (lifecycle), `timeline[]` (append-only), `rootCause`, `actions[]` | Never deleted; edits are added to the timeline. |
+| `FeatureFlag` ✅ | `key`, `enabled`, `audience` (staff, percentage), `updatedBy` | |
 | `DomainEvent` ✅ | Outbox: `type`, `subject`, `key` (unique, for idempotency), `status`, `attempts`, `error` | Feeds HQ queues from platform actions. |
 
 Existing models gain only optional fields:

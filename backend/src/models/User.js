@@ -46,6 +46,10 @@ const userSchema = new Schema(
     skills: [String],
     experience: [{ title: String, org: String, start: String, end: String, description: String }],
     languages: [String],
+    achievements: [String],
+    interests: [String],
+    // `connections`: other members see only the name card until they connect.
+    profileVisibility: { type: String, enum: ['members', 'connections'], default: 'members' },
     certifications: [{ name: String, issuer: String, year: Number, url: String }],
     // Contact details and who sees them; the sign-in email is shown only if the member chooses to.
     contact: {

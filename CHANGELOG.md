@@ -1,5 +1,18 @@
 # Changelog
 
+## November 2026: business operations and department figures (on the `hq` branch, not released yet)
+
+- **New case** in HQ Workflows: partnership leads through a pipeline from first contact to signed, feature requests, campaigns, onboarding and offboarding checklists, releases, risks, contracts and expenses, each with its own checked details.
+- Releases and expenses need someone other than whoever opened them to approve.
+- **Department figures** on each department's page, such as first response time, time to decide a report, activation, the partnership pipeline, offer rate, time to recover and expenses, each with how it's counted.
+
+## November 2026: approvals, incidents and engineering (on the `hq` branch, not released yet)
+
+- **Approvals:** making someone an admin or super admin, granting the most powerful HQ permissions and pausing sign-ups need a second person who holds that power. Requests expire after a week, and nobody approves their own.
+- **Incidents:** open, classify, assign, contain, recover, resolve and review, with a commander, an owner and a timeline of everything that happened. Serious ones alert the leadership.
+- **Engineering:** live server and database health, background events, and recent deploys and checks from GitHub. Error tracking says plainly that it isn't connected.
+- **Switches:** pause new sign-ups or new communities without a release.
+
 ## November 2026: HQ workflows and appeals (on the `hq` branch, not released yet)
 
 - **Workflows** in HQ: reports, support requests, college document verifications and new firms each open a case in the right department. Cases have an assignee, priority, due time, internal notes and a history that's only ever added to. They follow on their own as the work is done in the existing queues.

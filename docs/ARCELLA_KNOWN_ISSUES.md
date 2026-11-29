@@ -13,4 +13,6 @@ Open issues that aren't bugs in finished work. The feature gaps are in [ARCELLA_
 | Community members are kept as a list on the community | Matches firms and fits tens of thousands of members per community | Move to a membership collection if one community nears 100,000 members |
 | Availability shows "not connected" | No uptime monitor is set up (free options exist, such as UptimeRobot's free plan, but it's an outside account) | Owner creates a monitor on `/api/health`; it can then be linked in |
 | Someone offboarded and later given a site role doesn't get HQ back automatically | Their offboarded record stays as history | Invite them again from People |
+| While Arcella has one super admin, their high-risk changes apply without a second person | A two-person rule needs two people; the change is recorded as approved by its only holder | Give a second trusted person super admin with two-factor sign-in |
+| CI runs on `main` and pull requests, not on branch pushes | The workflow's triggers | Open a pull request from `hq` to run CI before merging |
 | The legal pages show placeholders | The operator's details and legal decisions are missing (`docs/COMPLIANCE.md`) | Owner fills in `frontend/src/config/site.js` |

@@ -150,6 +150,15 @@ export const HQ_PERMISSIONS = [
   { value: 'audit:read', label: 'Read the audit log' },
   { value: 'employees:manage', label: 'Invite, change and offboard employees' },
   { value: 'departments:manage', label: 'Edit any department' },
+  { value: 'incidents:manage', label: 'Run incidents' },
+  { value: 'system:read', label: 'See engineering and switches' },
+  { value: 'flags:manage', label: 'Flip switches' },
+  { value: 'partnerships:manage', label: 'Work partnership leads' },
+  { value: 'product:manage', label: 'Work feature requests' },
+  { value: 'growth:manage', label: 'Run campaigns' },
+  { value: 'releases:approve', label: 'Propose and approve releases' },
+  { value: 'finance:manage', label: 'Record expenses, contracts and risks' },
+  { value: 'finance:approve', label: 'Approve expenses' },
 ];
 
 export const HQ_LEVELS = [

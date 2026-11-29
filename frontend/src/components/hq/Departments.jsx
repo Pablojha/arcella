@@ -7,6 +7,7 @@ import api from '../../lib/api';
 import { HQ_LEVELS } from '../../lib/constants';
 import Button, { IconButton } from '../ui/Button';
 import EmptyState from '../ui/EmptyState';
+import { Metrics } from './Overview';
 import { ListSkeleton } from '../ui/Skeleton';
 import UserChip from '../ui/UserChip';
 
@@ -97,6 +98,7 @@ function Department({ departmentKey, onBack }) {
         <h2 className="font-display text-xl font-semibold">{data.name}</h2>
         <p className="text-sm text-muted">{data.responsibilities}</p>
       </div>
+      {data.metrics && <Metrics metrics={data.metrics} />}
       <Objectives department={data} onSaved={(objectives) => setData((current) => ({ ...current, objectives }))} />
       <section className="card space-y-3 p-5">
         <h2 className="font-semibold">Team</h2>

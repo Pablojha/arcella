@@ -2,6 +2,10 @@ import Answer from '../models/Answer.js';
 import Application from '../models/Application.js';
 import ChatState from '../models/ChatState.js';
 import Comment from '../models/Comment.js';
+import Recommendation from '../models/Recommendation.js';
+import Employee from '../models/Employee.js';
+import DailyActive from '../models/DailyActive.js';
+import Collection from '../models/Collection.js';
 import Community from '../models/Community.js';
 import Connection from '../models/Connection.js';
 import Critique from '../models/Critique.js';
@@ -93,7 +97,7 @@ async function removeApplications(userId) {
  * conversations and settings. Passwords, push keys and verification document files are never included.
  */
 export async function exportAccount(userId) {
-  const [account, created, applications, signedIn, signIns, follows, supportRequests, messages, groupMessages, connections, notifications, chatSettings, savedPosts, verifications, reports, devices] = await Promise.all([
+  const [account, created, applications, signedIn, signIns, follows, supportRequests, messages, groupMessages, connections, notifications, chatSettings, savedPosts, verifications, reports, recommendations, collections, devices] = await Promise.all([
     User.findById(userId).select('+blocked').populate('blocked', PERSON).populate('memberships.college', 'name').lean(),
     Promise.all(OWNED.map(async ([type, Model, field]) => [`${type}s`, (await Model.find({ [field]: userId }).sort({ _id: 1 }).lean()).map((doc) => countIds(Model, doc))])),
     Application.find({ applicant: userId }).sort({ _id: 1 }).populate('job', 'title company').lean(),
@@ -109,6 +113,8 @@ export async function exportAccount(userId) {
     Post.find({ saves: userId }).select('author text createdAt').populate('author', PERSON).lean(),
     Verification.find({ user: userId }).populate('college', 'name').lean(),
     Report.find({ reporter: userId }).lean(),
+    Recommendation.find({ $or: [{ author: userId }, { recipient: userId }] }).populate('author recipient', PERSON).lean(),
+    Collection.find({ user: userId }).lean(),
     PushSubscription.find({ user: userId }).select('endpoint createdAt').lean(),
   ]);
   return {
@@ -128,6 +134,8 @@ export async function exportAccount(userId) {
     savedPosts,
     verifications,
     reports,
+    recommendations,
+    collections,
     notificationDevices: devices.map(({ endpoint, createdAt }) => ({ pushService: new URL(endpoint).host, addedAt: createdAt })),
   };
 }
@@ -167,6 +175,10 @@ export async function deleteAccount(userId) {
     Session.deleteMany({ $or: [{ mentor: userId }, { mentee: userId }] }),
     Verification.deleteMany({ user: userId }),
     Report.deleteMany({ $or: [{ reporter: userId }, { type: 'user', target: userId }] }),
+    Recommendation.deleteMany({ $or: [{ author: userId }, { recipient: userId }] }),
+    Collection.deleteMany({ user: userId }),
+    DailyActive.deleteMany({ user: userId }),
+    Employee.deleteMany({ user: userId }),
   ]);
   await user.deleteOne();
   await removeFiles([user.avatar, user.cover]);

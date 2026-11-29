@@ -3,6 +3,8 @@
  * finished), the moves people may make in HQ, the permission needed to work on it, and how many hours it may stay
  * open before it's escalated. Moves not listed happen only when the work is done in the tool that owns it (the report
  * queue, the support queue, the verification queue, firm moderation), so a decision is never recorded in two places.
+ * `manual` types are opened by hand in HQ, with the `form` fields given (validated by the API, drawn by the app).
+ * `independent` moves must be made by someone other than `of`: the case's opener, or the moderator in `fields.decidedBy`.
  */
 export const CASE_TYPES = {
   support: {
@@ -31,8 +33,7 @@ export const CASE_TYPES = {
     done: ['upheld', 'overturned'],
     moves: { new: ['reviewing', 'upheld', 'overturned'], reviewing: ['upheld', 'overturned'] },
     hours: 72,
-    // Decided by someone other than the moderator who made the decision being appealed.
-    independent: true,
+    independent: { to: ['upheld', 'overturned'], of: 'decidedBy' },
   },
   verification: {
     label: 'College verification',
@@ -51,6 +52,148 @@ export const CASE_TYPES = {
     done: ['verified', 'declined'],
     moves: { new: ['reviewing'], reviewing: ['declined'] },
     hours: 7 * 24,
+  },
+  lead: {
+    label: 'Partnership lead',
+    department: 'partnerships',
+    permission: 'partnerships:manage',
+    manual: true,
+    statuses: ['lead', 'contacted', 'qualified', 'meeting', 'proposal', 'negotiation', 'signed', 'lost'],
+    done: ['signed', 'lost'],
+    moves: { lead: ['contacted', 'lost'], contacted: ['qualified', 'lost'], qualified: ['meeting', 'lost'], meeting: ['proposal', 'lost'], proposal: ['negotiation', 'signed', 'lost'], negotiation: ['signed', 'lost'] },
+    hours: 14 * 24,
+    form: [
+      { key: 'organisation', label: 'Organisation', type: 'text', required: true },
+      { key: 'kind', label: 'Kind', type: 'select', options: ['college', 'firm', 'recruiter', 'other'], required: true },
+      { key: 'contact', label: 'Contact person', type: 'text' },
+      { key: 'email', label: 'Contact email', type: 'email' },
+      { key: 'followUp', label: 'Next follow-up', type: 'date' },
+    ],
+  },
+  feature_request: {
+    label: 'Feature request',
+    department: 'product',
+    permission: 'product:manage',
+    manual: true,
+    statuses: ['new', 'planned', 'in_progress', 'released', 'declined'],
+    done: ['released', 'declined'],
+    moves: { new: ['planned', 'declined'], planned: ['in_progress', 'declined'], in_progress: ['released'] },
+    hours: 30 * 24,
+    form: [
+      { key: 'area', label: 'Part of Arcella', type: 'text', required: true },
+      { key: 'source', label: 'Came from', type: 'select', options: ['members', 'team', 'data'] },
+      { key: 'impact', label: 'Impact', type: 'select', options: ['low', 'medium', 'high'] },
+    ],
+  },
+  campaign: {
+    label: 'Campaign',
+    department: 'growth',
+    permission: 'growth:manage',
+    manual: true,
+    statuses: ['planned', 'running', 'finished', 'cancelled'],
+    done: ['finished', 'cancelled'],
+    moves: { planned: ['running', 'cancelled'], running: ['finished', 'cancelled'] },
+    hours: 30 * 24,
+    form: [
+      { key: 'channel', label: 'Channel', type: 'select', options: ['instagram', 'linkedin', 'email', 'campus', 'other'], required: true },
+      { key: 'starts', label: 'Starts', type: 'date' },
+      { key: 'ends', label: 'Ends', type: 'date' },
+      { key: 'goal', label: 'Goal', type: 'text' },
+    ],
+  },
+  onboarding: {
+    label: 'Onboarding',
+    department: 'executive',
+    permission: 'employees:manage',
+    manual: true,
+    statuses: ['todo', 'in_progress', 'done'],
+    done: ['done'],
+    moves: { todo: ['in_progress', 'done'], in_progress: ['done'] },
+    hours: 7 * 24,
+    form: [
+      { key: 'person', label: 'Who is joining', type: 'text', required: true },
+      { key: 'starts', label: 'First day', type: 'date' },
+      { key: 'checklist', label: 'Checklist', type: 'text' },
+    ],
+  },
+  offboarding: {
+    label: 'Offboarding',
+    department: 'executive',
+    permission: 'employees:manage',
+    manual: true,
+    statuses: ['todo', 'in_progress', 'done'],
+    done: ['done'],
+    moves: { todo: ['in_progress', 'done'], in_progress: ['done'] },
+    hours: 3 * 24,
+    form: [
+      { key: 'person', label: 'Who is leaving', type: 'text', required: true },
+      { key: 'lastDay', label: 'Last day', type: 'date' },
+      { key: 'checklist', label: 'Checklist', type: 'text' },
+    ],
+  },
+  release: {
+    label: 'Release',
+    department: 'engineering',
+    permission: 'releases:approve',
+    manual: true,
+    statuses: ['proposed', 'approved', 'rejected', 'shipped', 'rolled_back'],
+    done: ['rejected', 'shipped', 'rolled_back'],
+    moves: { proposed: ['approved', 'rejected'], approved: ['shipped', 'rolled_back'] },
+    hours: 3 * 24,
+    independent: { to: ['approved', 'rejected'], of: 'opener' },
+    form: [
+      { key: 'version', label: 'What ships', type: 'text', required: true },
+      { key: 'commit', label: 'Commit', type: 'text' },
+      { key: 'rollback', label: 'How to roll back', type: 'text' },
+    ],
+  },
+  risk: {
+    label: 'Risk',
+    department: 'finance',
+    permission: 'finance:manage',
+    manual: true,
+    statuses: ['open', 'mitigating', 'accepted', 'closed'],
+    done: ['accepted', 'closed'],
+    moves: { open: ['mitigating', 'accepted', 'closed'], mitigating: ['accepted', 'closed'] },
+    hours: 90 * 24,
+    form: [
+      { key: 'likelihood', label: 'Likelihood', type: 'select', options: ['low', 'medium', 'high'], required: true },
+      { key: 'impact', label: 'Impact', type: 'select', options: ['low', 'medium', 'high'], required: true },
+      { key: 'mitigation', label: 'Mitigation', type: 'text' },
+    ],
+  },
+  contract: {
+    label: 'Contract',
+    department: 'finance',
+    permission: 'finance:manage',
+    manual: true,
+    statuses: ['draft', 'review', 'signed', 'ended'],
+    done: ['ended'],
+    moves: { draft: ['review'], review: ['signed', 'draft'], signed: ['ended'] },
+    hours: 30 * 24,
+    form: [
+      { key: 'counterparty', label: 'With', type: 'text', required: true },
+      { key: 'value', label: 'Value (₹)', type: 'number' },
+      { key: 'starts', label: 'Starts', type: 'date' },
+      { key: 'ends', label: 'Ends', type: 'date' },
+    ],
+  },
+  expense: {
+    label: 'Expense',
+    department: 'finance',
+    permission: 'finance:manage',
+    manual: true,
+    statuses: ['submitted', 'approved', 'rejected', 'paid'],
+    done: ['rejected', 'paid'],
+    moves: { submitted: ['approved', 'rejected'], approved: ['paid'] },
+    hours: 7 * 24,
+    independent: { to: ['approved', 'rejected'], of: 'opener', permission: 'finance:approve' },
+    form: [
+      { key: 'amount', label: 'Amount (₹)', type: 'number', required: true },
+      { key: 'payee', label: 'Paid to', type: 'text', required: true },
+      { key: 'category', label: 'Category', type: 'select', options: ['hosting', 'software', 'marketing', 'events', 'legal', 'travel', 'other'], required: true },
+      { key: 'spentOn', label: 'Date', type: 'date' },
+    ],
   },
 };
 
