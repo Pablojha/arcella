@@ -5,6 +5,8 @@ import ProfileView from '../models/ProfileView.js';
 import Resume from '../models/Resume.js';
 import User from '../models/User.js';
 import { CARD } from '../config/constants.js';
+import { env } from '../config/env.js';
+import { confirmPassword } from './authRemote.controller.js';
 import { deleteAccount, exportAccount } from '../services/account.js';
 import { hiddenIds, isBlockedBetween } from '../services/blocks.js';
 import { notify } from '../services/notify.js';
@@ -157,7 +159,9 @@ export async function exportMe(req, res) {
 
 export async function deleteMe(req, res) {
   const user = await User.findById(req.user._id).select('+password');
-  if (!(await user.checkPassword(req.body.password))) throw new ApiError(400, 'That password is not right');
+  // With the auth service running sign-in, it alone checks passwords.
+  if (env.authServiceUrl) await confirmPassword(user, req.body.password, req);
+  else if (!(await user.checkPassword(req.body.password))) throw new ApiError(400, 'That password is not right');
   await deleteAccount(user._id);
   res.json({ ok: true });
 }

@@ -67,8 +67,17 @@ const people = {};
 let server;
 let base;
 
+// Sessions are HttpOnly cookies, and every change needs the CSRF header matching the CSRF cookie (as the app sends).
+const CSRF = 'test-csrf-token-0123456789abcdefghijkl';
+
+/**
+ * Calls the API like the browser app: with the CSRF cookie and header, and the session cookie for `token`. A
+ * response that signs someone in comes back with `token`, the session cookie to send next time; a raw token (a
+ * ticket, an old token) is sent as the session cookie as it is.
+ */
 async function call(method, url, { token, body, form, status = [200, 201], headers: extra = {} } = {}) {
-  const headers = { ...extra, ...(token && { Authorization: `Bearer ${token}` }) };
+  const session = token && (token.includes('arcella_at=') ? token : `arcella_at=${token}`);
+  const headers = { ...extra, Cookie: [`arcella_csrf=${CSRF}`, session].filter(Boolean).join('; '), 'X-CSRF-Token': CSRF };
   let payload;
   if (form) {
     payload = new FormData();
@@ -80,6 +89,8 @@ async function call(method, url, { token, body, form, status = [200, 201], heade
   const res = await fetch(base + url, { method, headers, body: payload });
   const data = (res.headers.get('content-type') || '').includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer());
   assert.ok([].concat(status).includes(res.status), `${method} ${url} → ${res.status} ${JSON.stringify(data.message ?? '')}`);
+  const cookies = res.headers.getSetCookie().map((cookie) => cookie.split(';')[0]).filter((cookie) => /^arcella_(at|rt)=./.test(cookie));
+  if (cookies.length && data && typeof data === 'object' && !Buffer.isBuffer(data)) data.token = cookies.join('; ');
   return data;
 }
 
@@ -104,7 +115,9 @@ before(async () => {
 
 /** A connected real-time socket for a signed-in member. */
 async function socketOf(key) {
-  const socket = io(base.replace('/api', ''), { auth: { token: tokenOf(key) }, transports: ['websocket'] });
+  // The socket can't carry the session cookie, so it opens with a 60-second ticket, as the app does.
+  const { ticket } = await call('GET', '/auth/socket-ticket', { token: tokenOf(key) });
+  const socket = io(base.replace('/api', ''), { auth: { token: ticket }, transports: ['websocket'] });
   await new Promise((resolve, reject) => socket.once('connect', resolve).once('connect_error', reject));
   return socket;
 }
@@ -1527,8 +1540,45 @@ test('refuses forged sessions, injected operators, privilege escalation and othe
   // Bursts: more than 60 writes a minute from one account are refused for a while.
   const target = (await call('POST', '/posts', { token: admin.token, form: { text: 'Rate limit target' } }))._id;
   const answers = [];
-  for (let attempt = 0; attempt < 62; attempt += 1) answers.push((await fetch(`${base}/reports`, { method: 'POST', headers: { Authorization: `Bearer ${quinn.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'post', target, reason: 'spam' }) })).status);
+  for (let attempt = 0; attempt < 62; attempt += 1) answers.push((await fetch(`${base}/reports`, { method: 'POST', headers: { Cookie: `arcella_csrf=${CSRF}; ${quinn.token}`, 'X-CSRF-Token': CSRF, 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'post', target, reason: 'spam' }) })).status);
   assert.ok(answers.includes(429), 'a burst of writes is limited');
+});
+
+test('keeps sessions in HttpOnly cookies, refuses changes without the CSRF header, and never accepts tokens from scripts', async () => {
+  const csrfCookie = `arcella_csrf=${CSRF}`;
+  const ivy = await join('ivycookie', 'Ivy Cookie', 'student');
+  const login = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: csrfCookie, 'X-CSRF-Token': CSRF }, body: JSON.stringify({ identifier: ivy.user.username, password: 'password123' }) });
+  assert.equal(login.status, 200);
+  const body = await login.json();
+  assert.equal('token' in body, false, 'no token in the response body');
+  const cookie = login.headers.getSetCookie().find((line) => line.startsWith('arcella_at='));
+  assert.match(cookie, /HttpOnly/i);
+  assert.match(cookie, /SameSite=Lax/i);
+  const session = cookie.split(';')[0];
+
+  // Changes need the CSRF header matching the cookie; reads don't.
+  await call('GET', '/auth/me', { token: session });
+  const post = (headers) => fetch(`${base}/posts`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ text: 'Forged' }) });
+  assert.equal((await post({ Cookie: `${csrfCookie}; ${session}` })).status, 403);
+  assert.equal((await post({ Cookie: `${csrfCookie}; ${session}`, 'X-CSRF-Token': 'guessed-token-0123456789abcdefghijkl' })).status, 403);
+  assert.equal((await post({ Cookie: `${csrfCookie}; ${session}`, 'X-CSRF-Token': CSRF })).status, 201);
+  // A fresh browser gets a CSRF cookie from its first read.
+  assert.ok((await fetch(`${base}/auth/csrf`)).headers.getSetCookie().some((line) => line.startsWith('arcella_csrf=') && !/HttpOnly/i.test(line)));
+
+  // Tokens are only read from the HttpOnly cookie: an Authorization header gets nowhere, and a socket ticket isn't a session.
+  const raw = session.slice('arcella_at='.length);
+  assert.equal((await fetch(`${base}/auth/me`, { headers: { Authorization: `Bearer ${raw}` } })).status, 401);
+  const { ticket } = await call('GET', '/auth/socket-ticket', { token: session });
+  await call('GET', '/auth/me', { token: ticket, status: 401 });
+
+  // Signing out clears the cookie and ends the session; signing out everywhere ends the others too.
+  const other = (await call('POST', '/auth/login', { body: { identifier: 'ivycookie@test.arcella', password: 'password123' } })).token;
+  const out = await fetch(`${base}/auth/logout`, { method: 'POST', headers: { Cookie: `${csrfCookie}; ${session}`, 'X-CSRF-Token': CSRF } });
+  assert.ok(out.headers.getSetCookie().some((line) => line.startsWith('arcella_at=;')));
+  await call('GET', '/auth/me', { token: session, status: 401 });
+  await call('POST', '/auth/logout-all', { token: other });
+  await call('GET', '/auth/me', { token: other, status: 401 });
+  await call('POST', '/auth/refresh', { status: 401 });
 });
 
 test('searches people, projects, jobs, firms, communities and questions in one go', async () => {
@@ -1540,7 +1590,7 @@ test('searches people, projects, jobs, firms, communities and questions in one g
 test('exports a member’s own data as a file, without secrets', async () => {
   const post = await call('POST', '/posts', { token: tokenOf('asha'), body: { text: 'Site visit notes' } });
   await call('POST', `/posts/${post._id}/like`, { token: tokenOf('bilal') });
-  const res = await fetch(`${base}/users/me/export`, { headers: { Authorization: `Bearer ${tokenOf('asha')}` } });
+  const res = await fetch(`${base}/users/me/export`, { headers: { Cookie: tokenOf('asha') } });
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-disposition'), /^attachment; filename="arcella-data-.+\.json"$/);
   const raw = await res.text();

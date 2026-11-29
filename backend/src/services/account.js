@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Answer from '../models/Answer.js';
 import Application from '../models/Application.js';
 import ChatState from '../models/ChatState.js';
@@ -179,6 +180,8 @@ export async function deleteAccount(userId) {
     Collection.deleteMany({ user: userId }),
     DailyActive.deleteMany({ user: userId }),
     Employee.deleteMany({ user: userId }),
+    // The auth service's records about the member.
+    ...['refreshtokens', 'authevents'].map((name) => mongoose.connection.collection(name).deleteMany({ user: new mongoose.Types.ObjectId(String(userId)) })),
   ]);
   await user.deleteOne();
   await removeFiles([user.avatar, user.cover]);

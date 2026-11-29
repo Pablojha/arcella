@@ -86,7 +86,8 @@ export function startRealtime(server) {
 
   io.use(async (socket, next) => {
     try {
-      socket.data.user = await userFromToken(socket.handshake.auth?.token ?? '');
+      // A short-lived ticket from GET /api/auth/socket-ticket: the session cookie can't travel to this host directly.
+      socket.data.user = await userFromToken(socket.handshake.auth?.token ?? '', 'socket');
       next();
     } catch (error) {
       next(error);

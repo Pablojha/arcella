@@ -27,6 +27,14 @@ export const env = {
   anthropicKey: e.ANTHROPIC_API_KEY,
   // The public repository whose deploys and checks HQ's engineering page shows; empty turns it off.
   githubRepo: e.GITHUB_REPO ?? 'Pablojha/arcella',
+  // The Spring Boot auth service (backend-springboot). When set, it owns sign-in and Node never checks passwords;
+  // when empty, Node's own sign-in (the original) is used. Calls to it are signed with INTERNAL_AUTH_SECRET.
+  authServiceUrl: (e.AUTH_SERVICE_URL || '').replace(/\/+$/, ''),
+  internalAuthSecret: e.INTERNAL_AUTH_SECRET || '',
+  jwtIssuer: e.JWT_ISSUER || 'arcella-auth',
+  jwtAudience: e.JWT_AUDIENCE || 'arcella-api',
+  // Shows "Continue with Google" (needs the auth service with a Google OAuth client configured).
+  googleSignIn: e.GOOGLE_SIGN_IN === 'true',
   // Web Push keys (generate once with `npx web-push generate-vapid-keys`); the subject is a contact for push services.
   vapid: {
     publicKey: e.VAPID_PUBLIC_KEY,
@@ -36,6 +44,7 @@ export const env = {
 };
 
 if (env.isProd && !e.JWT_SECRET) throw new Error('JWT_SECRET must be set in production');
+if (env.authServiceUrl && env.internalAuthSecret.length < 32) throw new Error('INTERNAL_AUTH_SECRET (32+ characters) must be set with AUTH_SERVICE_URL');
 // Hosts like Render's free plan wipe the server's own disk on every restart, so production keeps uploads on Cloudinary.
 // Refusing to start makes a missing setting visible at deploy time (the previous version keeps running) instead of
 // silently losing every photo uploaded until the next restart.

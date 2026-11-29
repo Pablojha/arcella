@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import Device from '../models/Device.js';
 import LoginEvent from '../models/LoginEvent.js';
 import PushSubscription from '../models/PushSubscription.js';
@@ -8,13 +9,17 @@ import { signTicket, signToken, verifyTicket } from '../middleware/auth.js';
 import { mailConfigured } from '../services/mail.js';
 import { checkCode, resendCode, sendCode, signupNeedsCode } from '../services/otp.js';
 import { profileOf } from '../services/profile.js';
+import { sendSession } from '../services/signin.js';
+import { clearSession, setSession } from '../services/session.js';
 import { disconnectDevices } from '../services/realtime.js';
 import { assertNotLocked, recordFailure, signOutDevices, startSession } from '../services/security.js';
 import { matchStep, newSecret, otpauthUrl } from '../services/totp.js';
 import { ApiError, found } from '../utils/errors.js';
 import { assertOff } from '../services/flags.js';
 
-const session = async (user, req) => ({ token: await startSession(user, req), user: await profileOf(user) });
+/** Node's own sign-in (used until the auth service takes over): one long-lived HttpOnly session cookie per device. */
+const cookieFor = (token) => ({ accessToken: token, accessExpiresAt: jwt.decode(token).exp * 1000 });
+const signIn = async (req, res, user, status) => sendSession(req, res, { ...cookieFor(await startSession(user, req)), userId: user._id }, status);
 
 /** Instead of a session, tells the app to show the "enter your code" step. */
 const verificationStep = async (user) => ({ verify: true, email: user.email, ...(await sendCode(user.email, 'signup')) });
@@ -60,27 +65,33 @@ export async function register(req, res) {
   const { name, email, password, type } = req.body;
   const existing = await User.findOne({ email });
   if (existing && (existing.emailVerified || !signupNeedsCode)) throw new ApiError(409, 'An account with this email already exists. Try logging in.');
+  const username = req.body.username?.toLowerCase();
+  if (username && username !== existing?.username && (await User.exists({ username }))) throw new ApiError(409, 'That username is taken. Try another.');
   const user = existing ?? new User({ email });
-  user.set({ name, password, type, termsAcceptedAt: new Date() });
+  user.set({ name, password, type, termsAcceptedAt: new Date(), ...(username && { username }) });
   await user.save();
-  res.status(201).json(needsCode(user) ? await verificationStep(user) : await session(user, req));
+  if (needsCode(user)) return res.status(201).json(await verificationStep(user));
+  await signIn(req, res, user, 201);
 }
+
+const WRONG = 'Wrong email, username or password';
 
 /** Checks the password; accounts with two-factor on get a short-lived ticket for the code step instead of a session. */
 export async function login(req, res) {
-  const user = await User.findOne({ email: req.body.email }).select('+password');
-  if (!user) throw new ApiError(401, 'Wrong email or password');
+  const identifier = (req.body.identifier ?? req.body.email).toLowerCase();
+  const user = await User.findOne(identifier.includes('@') ? { email: identifier } : { username: identifier }).select('+password');
+  if (!user) throw new ApiError(401, WRONG);
   await assertNotLocked(user, req);
   if (!(await user.checkPassword(req.body.password))) {
     await recordFailure(user, req, 'password');
-    throw new ApiError(401, 'Wrong email or password');
+    throw new ApiError(401, WRONG);
   }
   assertUsable(user);
   if (needsCode(user)) return res.json(await verificationStep(user));
   grantAdminIfListed(user);
   if (user.isModified('role')) await user.save();
   if (user.twoFactor?.enabled) return res.json({ twoFactor: true, ticket: signTicket(user) });
-  res.json(await session(user, req));
+  await signIn(req, res, user);
 }
 
 export async function twoFactorLogin(req, res) {
@@ -91,7 +102,7 @@ export async function twoFactorLogin(req, res) {
     throw new ApiError(401, "That code didn't work. Check your authenticator app and try again.");
   }
   assertUsable(user);
-  res.json(await session(user, req));
+  await signIn(req, res, user);
 }
 
 export const me = async (req, res) => res.json({ user: await profileOf(req.user) });
@@ -104,7 +115,7 @@ export async function verifyEmail(req, res) {
   user.emailVerified = true;
   grantAdminIfListed(user);
   await user.save();
-  res.json(await session(user, req));
+  await signIn(req, res, user);
 }
 
 /** Answers the same way whether or not an unconfirmed account exists for the email. */
@@ -136,7 +147,7 @@ export async function resetPassword(req, res) {
   await PushSubscription.deleteMany({ user: user._id });
   assertUsable(user);
   if (user.twoFactor?.enabled) return res.json({ twoFactor: true, ticket: signTicket(user) });
-  res.json(await session(user, req));
+  await signIn(req, res, user);
 }
 
 /** Changes the password, which signs out every other device (and their pushes); this device gets a fresh token. */
@@ -149,7 +160,8 @@ export async function changePassword(req, res) {
   await Device.deleteMany({ user: user._id, ...(current && { _id: { $ne: current } }) });
   await user.save();
   await PushSubscription.deleteMany({ user: user._id });
-  res.json({ token: current ? signToken(user, current) : await startSession(user, req) });
+  setSession(res, cookieFor(current ? signToken(user, current) : await startSession(user, req)));
+  res.json({ ok: true });
 }
 
 export async function logout(req, res) {
@@ -158,6 +170,7 @@ export async function logout(req, res) {
     await Device.deleteOne({ _id: current });
     disconnectDevices([current]);
   }
+  clearSession(res);
   res.json({ ok: true });
 }
 
@@ -182,7 +195,8 @@ export async function signOutOthers(req, res) {
   disconnectDevices(await Device.find({ user: user._id, _id: { $ne: current } }).distinct('_id'), user._id);
   await signOutDevices(user, current);
   await user.save();
-  res.json({ token: signToken(user, current) });
+  setSession(res, cookieFor(signToken(user, current)));
+  res.json({ ok: true });
 }
 
 export async function history(req, res) {
@@ -215,5 +229,20 @@ export async function disableTwoFactor(req, res) {
   if (!(await user.checkPassword(req.body.password))) throw new ApiError(400, 'Your password is not right');
   if (!user.twoFactor?.enabled || !(await useSecondFactor(user, req.body.code))) throw new ApiError(400, "That code didn't work");
   await User.updateOne({ _id: user._id }, { $unset: { twoFactor: 1 } });
+  res.json({ ok: true });
+}
+
+/** Node's own sessions are one long-lived cookie, so there is nothing to refresh: the app signs in again. */
+export function refresh() {
+  throw new ApiError(401, 'Your session has expired, please log in again');
+}
+
+/** Signs out every device, this browser included. */
+export async function logoutAll(req, res) {
+  const user = await User.findById(req.user._id);
+  disconnectDevices(await Device.find({ user: user._id }).distinct('_id'), user._id);
+  await signOutDevices(user);
+  await user.save();
+  clearSession(res);
   res.json({ ok: true });
 }

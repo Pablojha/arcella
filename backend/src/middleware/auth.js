@@ -2,6 +2,8 @@ import jwt from 'jsonwebtoken';
 import Device from '../models/Device.js';
 import User from '../models/User.js';
 import { env } from '../config/env.js';
+import { verifyAccessToken } from '../services/authService.js';
+import { COOKIES, cookiesOf } from '../services/session.js';
 import { employeeOf, markActive, permissionsOf } from '../services/staff.js';
 import { ApiError } from '../utils/errors.js';
 
@@ -13,6 +15,20 @@ export const signToken = (user, device) => jwt.sign({ id: user._id, sid: String(
 
 /** Proof that the password was right, good for 5 minutes and only for the two-factor step. */
 export const signTicket = (user) => jwt.sign({ id: user._id, purpose: 'two_factor' }, env.jwtSecret, { algorithm: ALGORITHM, expiresIn: '5m' });
+
+/** A 60-second ticket for opening the real-time connection, which can't carry the HttpOnly cookie to another host. */
+export const signSocketTicket = (user, device) => jwt.sign({ id: user._id, sid: device && String(device), purpose: 'socket' }, env.jwtSecret, { algorithm: ALGORITHM, expiresIn: '60s' });
+
+/**
+ * The member and device in a session token: the auth service's RS256 access token when it runs sign-in, else Node's
+ * own HS256 token. `purpose` accepts a socket ticket instead.
+ */
+async function verifySession(token, purpose) {
+  if (!purpose && env.authServiceUrl) return verifyAccessToken(token);
+  const payload = jwt.verify(token, env.jwtSecret, { algorithms: [ALGORITHM] });
+  if (payload.purpose !== purpose) throw new Error('wrong purpose');
+  return payload;
+}
 
 export function verifyTicket(ticket) {
   try {
@@ -29,14 +45,13 @@ export function verifyTicket(ticket) {
  * than a password change, and signed-out devices. Tokens from before devices existed (no `sid`) end at "sign out
  * other devices". The device's id is kept on `user.$locals.device`.
  */
-export async function userFromToken(token) {
+export async function userFromToken(token, purpose) {
   let payload;
   try {
-    payload = jwt.verify(token, env.jwtSecret, { algorithms: [ALGORITHM] });
+    payload = await verifySession(token, purpose);
   } catch {
     throw new ApiError(401, 'Your session has expired, please log in again');
   }
-  if (payload.purpose) throw new ApiError(401, 'Please log in to continue');
   const [user, device] = await Promise.all([User.findById(payload.id).select('+blocked'), payload.sid && Device.findOne({ _id: payload.sid, user: payload.id }).select('lastSeenAt').lean()]);
   if (!user) throw new ApiError(401, 'Account not found, please log in again');
   const issued = payload.iat * 1000;
@@ -53,8 +68,9 @@ export async function userFromToken(token) {
   return user;
 }
 
+/** Reads the session from its HttpOnly cookie; tokens are never accepted from JavaScript-readable places. */
 const authenticate = (required) => async (req, res, next) => {
-  const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
+  const token = cookiesOf(req)[COOKIES.access];
   if (!token) {
     if (required) throw new ApiError(401, 'Please log in to continue');
     return next();

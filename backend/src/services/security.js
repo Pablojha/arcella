@@ -30,6 +30,11 @@ export const recordFailure = (user, req, reason) => LoginEvent.create({ user: us
 async function alertIfNewDevice(user, { agent }) {
   const seen = await LoginEvent.find({ user: user._id, ok: true }).select('agent').limit(200).lean();
   if (!seen.length || seen.some((event) => event.agent === agent)) return;
+  await newDeviceNotice(user, agent);
+}
+
+/** The "new sign-in" notification and email (the auth service decides a device is new; Node sends the notices). */
+export async function newDeviceNotice(user, agent) {
   await notify({ user: user._id, type: 'new_login', text: agent, link: '/settings?section=security' });
   const text = 'Your Arcella account was just signed in on a new device. If this was you, there is nothing to do. If not, reset your password and sign out other devices in Settings → Security.';
   await sendMail({ to: user.email, subject: 'New sign-in to your Arcella account', html: noticeEmail(text) }).catch(() => {});

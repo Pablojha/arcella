@@ -80,6 +80,10 @@ const userSchema = new Schema(
       recovery: { type: [String], select: false, default: undefined },
     },
     lastActiveAt: Date,
+    // Written by the auth service: the Google account linked for sign-in, and false for members who joined with
+    // Google and haven't chosen a password yet.
+    googleId: { type: String, select: false },
+    passwordSet: Boolean,
     // When the member agreed to the Terms of Use and Privacy Policy at sign-up.
     termsAcceptedAt: Date,
   },
