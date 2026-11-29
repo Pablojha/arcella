@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import http from 'node:http';
+import https from 'node:https';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/errors.js';
@@ -9,12 +11,32 @@ import { ApiError } from '../utils/errors.js';
  *
  * - Every call is signed: HMAC-SHA256 under INTERNAL_AUTH_SECRET of the time, method, path and body hash, so nothing
  *   else can call the service and a captured call can't be replayed or altered.
+ * - Calls go over HTTPS in production. With AUTH_SERVICE_CA set, only that certificate is trusted, so the service can
+ *   use its own certificate without a domain name.
  * - Calls time out after 5 seconds. If the service is down or answers something unexpected, members get a plain
  *   "try again" and the details go to the log only.
  * - Access tokens are checked here with the service's public key (fetched once, and again for a new key id), so
  *   ordinary requests never call the service.
  */
 const TIMEOUT_MS = 5000;
+const pinned = env.authServiceCa ? new https.Agent({ ca: env.authServiceCa, keepAlive: true }) : undefined;
+
+/** One request to the service: { status, text }. */
+function send(method, url, headers, raw) {
+  const target = new URL(url);
+  const secure = target.protocol === 'https:';
+  return new Promise((resolve, reject) => {
+    const request = (secure ? https : http).request(target, { method, headers, agent: secure ? pinned : undefined, signal: AbortSignal.timeout(TIMEOUT_MS) }, (response) => {
+      let text = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => (text += chunk));
+      response.on('end', () => resolve({ status: response.statusCode, text }));
+      response.on('error', reject);
+    });
+    request.on('error', reject);
+    request.end(raw || undefined);
+  });
+}
 const UNAVAILABLE = 'Sign-in is unavailable for a moment. Please try again shortly.';
 
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
@@ -25,17 +47,21 @@ async function call(method, path, body, requestId) {
   const signature = crypto.createHmac('sha256', env.internalAuthSecret).update(`${timestamp}\n${method}\n${path}\n${sha256(raw)}`).digest('hex');
   let response;
   try {
-    response = await fetch(env.authServiceUrl + path, {
-      method,
-      headers: { 'Content-Type': 'application/json', 'X-Arcella-Timestamp': timestamp, 'X-Arcella-Signature': signature, ...(requestId && { 'X-Request-Id': requestId }) },
-      body: raw || undefined,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(raw), 'X-Arcella-Timestamp': timestamp, 'X-Arcella-Signature': signature, ...(requestId && { 'X-Request-Id': requestId }) };
+    response = await send(method, env.authServiceUrl + path, headers, raw);
   } catch (error) {
-    console.error(JSON.stringify({ level: 'error', service: 'arcella-api', category: 'auth_service', requestId, message: error.name === 'TimeoutError' ? 'timeout' : 'unreachable' }));
+    // `untrusted` means the service showed a certificate other than AUTH_SERVICE_CA (or none a public authority signed).
+    const reason = error.name === 'TimeoutError' || error.name === 'AbortError' ? 'timeout' : /CERT|SELF_SIGNED|ALTNAME|UNABLE_TO_VERIFY/.test(error.code ?? '') ? 'untrusted' : 'unreachable';
+    console.error(JSON.stringify({ level: 'error', service: 'arcella-api', category: 'auth_service', requestId, message: reason }));
     throw new ApiError(503, UNAVAILABLE);
   }
-  const data = await response.json().catch(() => null);
+  let data = null;
+  try {
+    data = JSON.parse(response.text);
+  } catch {
+    // An unreadable answer is handled below.
+  }
+  response.ok = response.status >= 200 && response.status < 300;
   if (response.ok && data) return data;
   // A server error, an unreadable answer, or the service refusing Node's own signature (a configuration problem).
   const misconfigured = [401, 403].includes(response.status) && data?.message === 'Not allowed';

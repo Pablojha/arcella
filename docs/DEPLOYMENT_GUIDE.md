@@ -1,36 +1,52 @@
 # Arcella: deploying the auth service
 
-**Status:** built and tested, but **not deployed**. The live site still uses Node's own sign-in (`AUTH_SERVICE_URL` empty). This page is the cutover plan. Every step can be undone by emptying `AUTH_SERVICE_URL`.
+**Status (29 November 2026):**
 
-## 1. Host the service
+- **Live:** cookie sessions, step 2 below.
+- **Not deployed yet:** the Spring Boot service. The live site uses Node's own sign-in (`AUTH_SERVICE_URL` empty).
 
-The service needs a Java 21 host that runs a jar or a Docker image, on a free plan. Options:
+Every step can be undone by emptying `AUTH_SERVICE_URL`.
 
-- Render's free web service (Docker), which sleeps when idle like the API. The first sign-in after a sleep then takes about 30–60 seconds.
-- Koyeb's or Fly.io's free allowances.
+## 1. Host the service: Oracle Cloud Always Free
 
-It can share the API's MongoDB Atlas cluster and database.
+Render's free hours are already used by the API and other services, and a sleeping Java service would wake too slowly for sign-in. The service therefore runs on an Oracle Cloud **Always Free** VM, which is always on and has no charge. The database stays where it is (MongoDB Atlas).
 
-- **Build:** `mvn -B package -DskipTests` produces `target/arcella-auth.jar`. Run it with `java -jar arcella-auth.jar`.
-- **Health check path:** `/actuator/health/readiness`.
-- **Environment:** the variables in [ENVIRONMENT_SETUP.md](ENVIRONMENT_SETUP.md), with `SPRING_PROFILES_ACTIVE=prod`. Production refuses to start without a 32+ character `INTERNAL_AUTH_SECRET` and a `JWT_PRIVATE_KEY`.
-- **Network:** only Node needs to reach the service. Use HTTPS, or the host's private network if it has one. Its `/internal` routes reject anything unsigned.
+1. **Account (owner):** sign up at [oracle.com/cloud/free](https://www.oracle.com/cloud/free/).
+   - Choose **Singapore** as the home region; it's near Atlas and Render. Always Free resources exist only in the home region.
+   - Oracle checks a card but doesn't charge for Always Free resources. Never upgrade the account to "Pay As You Go".
+2. **VM:** create one Ubuntu 24.04 instance in the Always Free shapes.
+   - Preferred: `VM.Standard.A1.Flex` with 1 OCPU and 6 GB.
+   - Or `VM.Standard.E2.1.Micro`.
+   - Give it a public IP and your SSH key.
+   - Allow TCP 8443 in the subnet's security list from Render's outbound ranges (`74.220.52.0/24`, `74.220.60.0/24`) only.
+3. **Database access:** add the VM's public IP to the Atlas network access list.
+4. **Install:** copy `deploy/oracle/setup-auth-service.sh` to the VM and run it as root, with `INTERNAL_AUTH_SECRET` (new, 32+ random characters) and `MONGODB_URI` (the API's) in the environment:
+   ```bash
+   sudo INTERNAL_AUTH_SECRET=... MONGODB_URI=... ADMIN_EMAIL=... bash setup-auth-service.sh <public-ip>
+   ```
+   The script:
+   - builds the service;
+   - makes the signing key and a 10-year certificate for the VM's address on the VM itself;
+   - starts it over HTTPS on 8443 (read-only, not as root, restarted on failure and at boot);
+   - lets only Render's ranges through the host firewall;
+   - prints the certificate at the end.
 
-A Dockerfile, if the host needs one:
+   Run it again to update the service to the latest `main`; keys and earlier settings are kept.
+5. **API (Render):** set these three variables, then redeploy:
+   - `AUTH_SERVICE_URL=https://<public-ip>:8443`;
+   - `INTERNAL_AUTH_SECRET` (the same value);
+   - `AUTH_SERVICE_CA`: the printed certificate, with its newlines written as `\n`.
 
-```dockerfile
-FROM maven:3.9.9-eclipse-temurin-21 AS build
-WORKDIR /app
-COPY pom.xml .
-COPY src src
-RUN mvn -B package -DskipTests
-FROM eclipse-temurin:21-jre
-COPY --from=build /app/target/arcella-auth.jar /app.jar
-USER 1000
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app.jar"]
-```
+   The API then trusts only that certificate for calls to the service. Any other server at that address is refused (`untrusted` in the log).
 
-## 2. Put the website and API on one site (cookies): required before merging
+The whole path was rehearsed locally on 29 November 2026: the production profile, HTTPS with the service's own certificate, a read-only container as a non-root user with 700 MB, and the API trusting only that certificate. Sign-up, refresh, devices, logout and login all worked.
+
+**Other hosts:** `mvn -B package -DskipTests` builds `target/arcella-auth.jar`, run with `java -jar`.
+- The health check is `/actuator/health/readiness`.
+- `SPRING_PROFILES_ACTIVE=prod` refuses to start without a 32+ character `INTERNAL_AUTH_SECRET` and a `JWT_PRIVATE_KEY`.
+- HTTPS comes either from the host, or from `SERVER_SSL_ENABLED=true` with `SERVER_SSL_CERTIFICATE` and `SERVER_SSL_CERTIFICATE_PRIVATE_KEY` (PEM files).
+
+## 2. Put the website and API on one site (cookies): done 29 November 2026
 
 Session cookies only reach the API if the browser sees it as the same site. `frontend/vercel.json` already forwards `/api/*` and `/uploads/*` to Render.
 

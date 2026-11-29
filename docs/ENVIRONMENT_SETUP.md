@@ -36,6 +36,7 @@ Each part of Arcella reads its settings from the environment. The `.env.example`
 | Variable | Notes |
 |---|---|
 | `AUTH_SERVICE_URL` | For example `http://localhost:8081`. Empty means Node's own sign-in. |
+| `AUTH_SERVICE_CA` | The service's own certificate (PEM, newlines may be written as `\n`) when no public authority signed it, as on the Oracle VM. Only that certificate is then trusted. |
 | `INTERNAL_AUTH_SECRET` | The API won't start with a URL but no secret of 32+ characters |
 | `GOOGLE_SIGN_IN` | `true` shows "Continue with Google" |
 | `TRUST_PROXY` | Proxy hops in front of the API. Default `2` in production (Vercel's `/api`, then Render), `1` otherwise. Rate limits and the device list rely on it. |

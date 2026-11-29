@@ -31,6 +31,9 @@ export const env = {
   // when empty, Node's own sign-in (the original) is used. Calls to it are signed with INTERNAL_AUTH_SECRET.
   authServiceUrl: (e.AUTH_SERVICE_URL || '').replace(/\/+$/, ''),
   internalAuthSecret: e.INTERNAL_AUTH_SECRET || '',
+  // The auth service's own certificate (PEM; newlines may be written as \n) when it uses one no public authority
+  // signed. Only that certificate is then trusted for calls to the service.
+  authServiceCa: (e.AUTH_SERVICE_CA || '').replace(/\\n/g, '\n').trim(),
   jwtIssuer: e.JWT_ISSUER || 'arcella-auth',
   jwtAudience: e.JWT_AUDIENCE || 'arcella-api',
   // Shows "Continue with Google" (needs the auth service with a Google OAuth client configured).
