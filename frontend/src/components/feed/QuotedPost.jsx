@@ -11,7 +11,7 @@ export default function QuotedPost({ post }) {
     <Link to={`/posts/${post._id}`} className="flex gap-3 rounded-2xl border border-line p-3 transition hover:border-ink/25">
       <div className="min-w-0 flex-1 space-y-1.5">
         <UserChip user={post.author} sub={timeAgo(post.createdAt)} size={28} link={false} />
-        {post.text && <p className="line-clamp-3 whitespace-pre-line break-words text-sm">{post.text}</p>}
+        {post.text && <p className="line-clamp-3 whitespace-pre-line wrap-anywhere text-sm">{post.text}</p>}
       </div>
       {thumbnail && <img src={thumbnail} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover" />}
     </Link>

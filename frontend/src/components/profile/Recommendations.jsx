@@ -33,7 +33,7 @@ export default function Recommendations({ person, own, connected }) {
       {data?.items.map((item) => (
         <article key={item._id} className="card space-y-2 p-4">
           <UserChip user={item.author} sub={item.relationship} />
-          <p className="whitespace-pre-line break-words">{item.text}</p>
+          <p className="whitespace-pre-line wrap-anywhere">{item.text}</p>
           {own && (
             <div className="flex flex-wrap items-center gap-2">
               {STATUS[item.status] && <span className="text-xs text-muted">{STATUS[item.status]}</span>}

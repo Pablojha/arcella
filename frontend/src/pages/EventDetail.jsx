@@ -75,7 +75,7 @@ export default function EventDetail() {
               )}
             </p>
           </div>
-          {event.description && <p className="whitespace-pre-line break-words leading-relaxed">{event.description}</p>}
+          {event.description && <p className="whitespace-pre-line wrap-anywhere leading-relaxed">{event.description}</p>}
           <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
             {!past && (
               <Button variant={event.going ? 'secondary' : 'primary'} icon={event.going ? Check : undefined} onClick={rsvp}>

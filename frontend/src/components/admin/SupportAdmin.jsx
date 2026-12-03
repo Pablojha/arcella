@@ -44,7 +44,7 @@ export default function SupportAdmin() {
           </div>
           <div>
             <h3 className="font-semibold">{ticket.subject}</h3>
-            <p className="whitespace-pre-line break-words text-sm">{ticket.message}</p>
+            <p className="whitespace-pre-line wrap-anywhere text-sm">{ticket.message}</p>
             {ticket.page && (
               <p className="mt-1 text-xs text-muted">
                 On {ticket.page} · {deviceName(ticket.agent)}
@@ -56,7 +56,7 @@ export default function SupportAdmin() {
               <p className="mb-1 text-xs font-semibold">
                 {reply.staff ? reply.author?.name ?? 'Staff' : 'Member'} · {ago(reply.at)}
               </p>
-              <p className="whitespace-pre-line break-words">{reply.text}</p>
+              <p className="whitespace-pre-line wrap-anywhere">{reply.text}</p>
             </div>
           ))}
           {status !== 'closed' && (

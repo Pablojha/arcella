@@ -8,7 +8,7 @@ export default function OtpInput({ value, onChange, length = 6 }) {
         inputMode="numeric"
         autoComplete="one-time-code"
         aria-label="Verification code"
-        className="absolute inset-0 z-10 w-full cursor-text opacity-0"
+        className="absolute inset-0 z-10 w-full cursor-text text-base opacity-0"
         autoFocus
       />
       <div className="grid grid-cols-6 gap-2">

@@ -28,7 +28,7 @@ export default function ChatSearch({ userId, open, onClose, me, other }) {
               <p className="text-xs text-muted">
                 {message.from === me ? 'You' : other?.name} · {formatDate(message.createdAt)} {formatTime(message.createdAt)}
               </p>
-              <p className="whitespace-pre-line break-words">{message.text}</p>
+              <p className="whitespace-pre-line wrap-anywhere">{message.text}</p>
             </li>
           ))}
         </ul>

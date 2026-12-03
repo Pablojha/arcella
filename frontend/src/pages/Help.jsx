@@ -127,11 +127,11 @@ function Requests() {
             </div>
             <span className="chip shrink-0 capitalize">{ticket.status}</span>
           </div>
-          <p className="whitespace-pre-line break-words text-sm">{ticket.message}</p>
+          <p className="whitespace-pre-line wrap-anywhere text-sm">{ticket.message}</p>
           {ticket.replies.map((reply, index) => (
             <div key={index} className={`rounded-2xl p-3 text-sm ${reply.staff ? 'bg-brand/10' : 'bg-ink/5'}`}>
               <p className="mb-1 text-xs font-semibold">{reply.staff ? 'Arcella team' : 'You'} · {ago(reply.at)}</p>
-              <p className="whitespace-pre-line break-words">{reply.text}</p>
+              <p className="whitespace-pre-line wrap-anywhere">{reply.text}</p>
             </div>
           ))}
           {ticket.status !== 'closed' && ticket.replies.some((reply) => reply.staff) && (

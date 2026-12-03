@@ -61,7 +61,7 @@ export default function Education({ person, own }) {
             <FirmLogo name={entry.college?.short || entry.college?.name} size={44} />
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-semibold leading-snug">
-                <span className="min-w-0 break-words">{entry.college?.name ?? 'College'}</span>
+                <span className="min-w-0 wrap-anywhere">{entry.college?.name ?? 'College'}</span>
                 {entry.verified && <VerifiedBadge />}
                 {entry.primary && <span className="chip">Main</span>}
               </p>

@@ -51,7 +51,7 @@ export default function LoadingScreen({ done }) {
   }, []);
 
   return (
-    <motion.div className="grid-paper fixed inset-0 z-[100] grid place-items-center bg-paper px-6" exit={{ opacity: 0, scale: 1.02 }} transition={{ duration: 0.45 }}>
+    <motion.div data-loading-screen className="grid-paper fixed inset-0 z-[100] grid place-items-center bg-paper px-6" exit={{ opacity: 0, scale: 1.02 }} transition={{ duration: 0.45 }}>
       <div className="flex flex-col items-center">
         <Logo size={88} animated />
         <Wordmark animated delay={1.05} className="mt-5 text-[40px] leading-none" />

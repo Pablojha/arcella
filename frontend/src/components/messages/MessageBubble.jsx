@@ -72,7 +72,7 @@ export default function MessageBubble({ message, mine, position }) {
           <img src={mediaUrl(message.storyImage, 300)} alt="" className="h-28 rounded-xl object-cover" />
         </span>
       )}
-      <p className="whitespace-pre-line break-words">{message.text}</p>
+      <p className="whitespace-pre-line wrap-anywhere">{message.text}</p>
     </div>
   );
 }

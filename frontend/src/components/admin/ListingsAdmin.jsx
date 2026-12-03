@@ -131,7 +131,7 @@ export function AuditAdmin() {
                 (account <code className="text-xs">{entry.target.slice(-6)}</code>)
               </span>
             )}
-            {detail(entry) && <span className="min-w-0 break-words text-muted">{detail(entry)}</span>}
+            {detail(entry) && <span className="min-w-0 wrap-anywhere text-muted">{detail(entry)}</span>}
             <span className="ml-auto text-xs text-muted">{timeAgo(entry.createdAt)}</span>
           </li>
         ))}

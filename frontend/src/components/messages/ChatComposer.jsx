@@ -129,7 +129,7 @@ export default function ChatComposer({ onSend, onTyping }) {
             maxLength={2000}
             placeholder="Message…"
             aria-label="Message"
-            className="min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-[7px] text-[15px] leading-[22px] outline-none placeholder:text-muted"
+            className="min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-[7px] text-base leading-[22px] outline-none placeholder:text-muted md:text-[15px]"
           />
         )}
         {hasContent && !recorder.recording ? (

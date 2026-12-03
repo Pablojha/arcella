@@ -119,7 +119,7 @@ export default function JobDetail() {
             </span>
           ))}
         </div>
-        {job.description && <p className="whitespace-pre-line break-words leading-relaxed">{job.description}</p>}
+        {job.description && <p className="whitespace-pre-line wrap-anywhere leading-relaxed">{job.description}</p>}
         {!job.canManage && (
           <AiButton request={() => api.post(`/ai/job-match/${id}`)} onResult={setMatch}>
             How well do I match?

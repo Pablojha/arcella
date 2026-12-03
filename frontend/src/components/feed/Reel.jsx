@@ -76,7 +76,7 @@ export default function Reel({ post, onActive }) {
             <span className="truncate">{post.author?.name}</span>
           </Link>
           {post.text && (
-            <button type="button" onClick={() => setExpanded((value) => !value)} className={`whitespace-pre-line break-words text-left text-sm text-white/90 ${expanded ? 'block max-h-40 overflow-y-auto' : 'line-clamp-2'}`}>
+            <button type="button" onClick={() => setExpanded((value) => !value)} className={`whitespace-pre-line wrap-anywhere text-left text-sm text-white/90 ${expanded ? 'block max-h-40 overflow-y-auto' : 'line-clamp-2'}`}>
               {post.text}
             </button>
           )}

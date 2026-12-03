@@ -154,7 +154,7 @@ export default function FirmDetail() {
         <div className="space-y-4">
           {firm.stats && <FirmStats stats={firm.stats} />}
           <div className="card p-5">
-            <p className="whitespace-pre-line break-words leading-relaxed">{firm.about || 'This firm has not written an introduction yet.'}</p>
+            <p className="whitespace-pre-line wrap-anywhere leading-relaxed">{firm.about || 'This firm has not written an introduction yet.'}</p>
           </div>
           {firm.gallery.length > 0 && (
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3">

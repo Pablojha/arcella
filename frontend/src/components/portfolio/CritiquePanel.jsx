@@ -108,7 +108,7 @@ export default function CritiquePanel({ project, onChange }) {
               {(CRITERIA.reduce((sum, { value }) => sum + item.scores[value], 0) / CRITERIA.length).toFixed(1)} / 5
             </span>
           </div>
-          {item.comment && <p className="whitespace-pre-line break-words text-sm">{item.comment}</p>}
+          {item.comment && <p className="whitespace-pre-line wrap-anywhere text-sm">{item.comment}</p>}
         </div>
       ))}
     </section>

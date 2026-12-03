@@ -100,7 +100,7 @@ export default function QuestionDetail() {
         <Vote item={question} onVote={voteQuestion} />
         <div className="min-w-0 flex-1 space-y-3">
           <h1 className="font-display text-xl font-bold leading-snug tracking-tight md:text-2xl">{question.title}</h1>
-          {question.body && <p className="whitespace-pre-line break-words leading-relaxed">{question.body}</p>}
+          {question.body && <p className="whitespace-pre-line wrap-anywhere leading-relaxed">{question.body}</p>}
           <div className="flex items-center justify-between gap-3">
             <UserChip user={question.author} sub={`Asked ${timeAgo(question.createdAt)}`} size={34} />
             {(asker || user.isAdmin) && <IconAction icon={Trash} label="Delete question" onClick={removeQuestion} />}
@@ -121,7 +121,7 @@ export default function QuestionDetail() {
                   <CircleCheck size={13} /> Accepted answer
                 </span>
               )}
-              <p className="whitespace-pre-line break-words leading-relaxed">{item.body}</p>
+              <p className="whitespace-pre-line wrap-anywhere leading-relaxed">{item.body}</p>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <UserChip user={item.author} sub={timeAgo(item.createdAt)} size={32} />
                 <div className="flex items-center gap-1">

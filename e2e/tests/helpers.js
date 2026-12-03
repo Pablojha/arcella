@@ -96,23 +96,124 @@ export async function prepare(page, member, { decided = true } = {}) {
   );
 }
 
-/** Elements that stick out past the right or left edge of the screen (ignoring scrollers, clipped and fixed parts). */
-export function sideways() {
-  const width = document.documentElement.clientWidth;
-  const clipped = (element) => {
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      const { overflowX } = getComputedStyle(parent);
-      if (overflowX !== 'visible') return true;
+/**
+ * The screens every page must fit: phones from the smallest in use (320 px) to the largest (430 px), emulated as phones
+ * (touch, mobile viewport); a tablet in both orientations; laptops; a full-HD monitor. Heights are typical for each.
+ */
+export const SCREENS = [
+  { width: 320, height: 568, phone: true },
+  { width: 360, height: 740, phone: true },
+  { width: 375, height: 667, phone: true },
+  { width: 390, height: 844, phone: true },
+  { width: 393, height: 852, phone: true },
+  { width: 412, height: 915, phone: true },
+  { width: 430, height: 932, phone: true },
+  { width: 768, height: 1024, phone: true },
+  { width: 1024, height: 768 },
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+];
+
+/** Browser-context options that make `screen` look like that device. */
+export const screenContext = (screen, colorScheme = 'light') => ({
+  viewport: { width: screen.width, height: screen.height },
+  deviceScaleFactor: screen.phone ? 2 : 1,
+  isMobile: Boolean(screen.phone),
+  hasTouch: Boolean(screen.phone),
+  colorScheme,
+  reducedMotion: 'reduce',
+});
+
+/** Dialogs (sheets) that don't fit inside the screen, top to bottom and side to side. Runs inside the page. */
+export function dialogsOffScreen() {
+  const { innerWidth: width, innerHeight: height } = window;
+  return [...document.querySelectorAll('[role="dialog"], [role="menu"]')]
+    .map((element) => ({ element, box: element.getBoundingClientRect() }))
+    .filter(({ box }) => box.width > 0 && (box.left < -1 || box.right > width + 1 || box.top < -1 || box.bottom > height + 1))
+    .map(({ element, box }) => `${element.getAttribute('role')} "${element.getAttribute('aria-label') ?? ''}" at ${Math.round(box.left)},${Math.round(box.top)}…${Math.round(box.right)},${Math.round(box.bottom)} on ${width}×${height}`);
+}
+
+/** Waits until a page has finished arriving: the loading screen gone, no skeletons, and its entrance animation over. */
+export async function settled(page) {
+  await page.locator('[data-loading-screen]').waitFor({ state: 'detached', timeout: 20_000 }).catch(() => {});
+  await page.locator('.skeleton').first().waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {});
+  await page.waitForTimeout(450);
+}
+
+/**
+ * Everything that runs past the left or right edge of the screen, as short descriptions; empty when the page fits.
+ *
+ * - The page itself: `document.documentElement.scrollWidth > clientWidth`, measured with the body's `overflow-x: clip`
+ *   safety net lifted, so the net can't hide a real problem.
+ * - Elements whose box crosses an edge with nothing to contain them. A scroller (a swipeable row) or a deliberate crop
+ *   between the element and the page contains it; the page's own <html>/<body> don't count.
+ * - Layers on top (fixed: sheets, menus, toasts, bars) that are on screen but stick out of it. Layers parked fully
+ *   off screen (a closed drawer) are fine.
+ *
+ * Runs inside the page (page.evaluate), so it uses nothing from this module.
+ */
+export function overflowReport() {
+  const root = document.documentElement;
+  const lift = Object.assign(document.createElement('style'), { textContent: 'html, body { overflow-x: visible !important; }' });
+  document.head.append(lift);
+  try {
+    const width = root.clientWidth;
+    const found = [];
+    const name = (element) => {
+      const classes = String(element.getAttribute('class') ?? '').trim().split(/\s+/).slice(0, 4).join('.');
+      const text = (element.getAttribute('aria-label') || element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      return `${element.tagName.toLowerCase()}${classes ? `.${classes}` : ''}${text ? ` "${text}"` : ''}`;
+    };
+    const hidden = (style) => style.visibility === 'hidden' || style.display === 'contents' || Number(style.opacity) === 0;
+    const layered = (element) => {
+      for (let node = element; node && node !== document.body; node = node.parentElement) {
+        if (getComputedStyle(node).position === 'fixed') return node;
+      }
+      return null;
+    };
+    const contained = (element, stop) => {
+      for (let parent = element.parentElement; parent && parent !== stop && parent !== document.body; parent = parent.parentElement) {
+        if (getComputedStyle(parent).overflowX !== 'visible') return true;
+      }
+      return false;
+    };
+
+    if (root.scrollWidth > width + 1) found.push(`page is ${root.scrollWidth}px wide on a ${width}px screen`);
+
+    // Rows built to swipe sideways say so in their classes; any other box that scrolls sideways is a layout leak
+    // (CSS turns overflow-x: visible into auto as soon as overflow-y scrolls, so a too-wide child goes unseen there).
+    const SIDEWAYS_ROW = /\b(overflow-x-(auto|scroll)|overflow-auto|overflow-scroll|snap-x)\b/;
+    for (const element of document.body.querySelectorAll('*')) {
+      const style = getComputedStyle(element);
+      if (hidden(style) || !/auto|scroll/.test(style.overflowX) || SIDEWAYS_ROW.test(element.getAttribute('class') ?? '')) continue;
+      if (element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 0) {
+        found.push(`${name(element)} scrolls sideways (${element.scrollWidth}px of content in ${element.clientWidth}px)`);
+      }
     }
-    return false;
-  };
-  return [...document.body.querySelectorAll('*')]
-    .filter((element) => {
+
+    for (const element of document.body.querySelectorAll('*')) {
+      const style = getComputedStyle(element);
+      if (hidden(style)) continue;
       const box = element.getBoundingClientRect();
-      return box.width > 0 && (box.right > width + 1 || box.left < -1) && getComputedStyle(element).position !== 'fixed' && !clipped(element);
-    })
-    .slice(0, 5)
-    .map((element) => `${element.tagName.toLowerCase()}.${String(element.className).split(' ').slice(0, 3).join('.')}`);
+      if (box.width < 1 || box.height < 1) continue;
+      const out = box.right > width + 1 || box.left < -1;
+      if (!out) continue;
+      const layer = layered(element);
+      if (layer) {
+        // A layer parked fully off screen (closed drawer, toast waiting off to the side) is out of view, not cut off.
+        const layerBox = layer.getBoundingClientRect();
+        const parked = layerBox.left >= width - 1 || layerBox.right <= 1;
+        if (!parked && !contained(element, null)) found.push(`${name(element)} → ${Math.round(box.left)}…${Math.round(box.right)}px (layer)`);
+      } else if (!contained(element, null)) {
+        found.push(`${name(element)} → ${Math.round(box.left)}…${Math.round(box.right)}px`);
+      }
+      if (found.length >= 8) break;
+    }
+    return found;
+  } finally {
+    lift.remove();
+  }
 }
 
 /** WCAG 2.2 AA, as automated by axe-core. */

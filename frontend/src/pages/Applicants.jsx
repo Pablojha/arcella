@@ -71,7 +71,7 @@ export default function Applicants() {
               <UserChip user={application.applicant} sub={`Applied ${timeAgo(application.createdAt)}`} size={44} />
               <StatusChip status={application.status} />
             </div>
-            {application.note && <p className="whitespace-pre-line break-words rounded-2xl bg-ink/5 p-3 text-sm">{application.note}</p>}
+            {application.note && <p className="whitespace-pre-line wrap-anywhere rounded-2xl bg-ink/5 p-3 text-sm">{application.note}</p>}
             {application.status === 'interview' && application.interview?.at && (
               <p className="text-sm">
                 Interview on <b>{new Date(application.interview.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</b>

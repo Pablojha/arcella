@@ -36,7 +36,7 @@ function MoreText({ text, mentions, limit, className, children }) {
   const [expanded, setExpanded] = useState(false);
   const short = expanded ? null : shorten(text, limit);
   return (
-    <p className={`whitespace-pre-line break-words ${className}`}>
+    <p className={`whitespace-pre-line wrap-anywhere ${className}`}>
       {children}
       <RichText text={short ?? text} mentions={mentions} />
       {short && (

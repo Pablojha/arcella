@@ -31,7 +31,7 @@ function CommentRow({ comment, thread, onLike, onReply, onActions }) {
     <div data-comment={comment._id} {...gestures} className={`group flex select-none gap-3 py-2 [-webkit-touch-callout:none] ${comment.pending ? 'opacity-60' : ''}`}>
       <Avatar user={comment.author} size={reply ? 28 : 36} />
       <div className="min-w-0 flex-1">
-        <p className="whitespace-pre-line break-words text-sm">
+        <p className="whitespace-pre-line wrap-anywhere text-sm">
           <Link to={`/u/${comment.author?.username}`} className="font-semibold hover:underline">
             {comment.author?.name}
           </Link>{' '}
@@ -285,7 +285,7 @@ export default function CommentsSheet({ post, open, onClose, canModerate = false
           <div className="flex gap-3 border-b border-line pb-3">
             <Avatar user={post.author} size={36} />
             <div className="min-w-0 flex-1">
-              <p className="whitespace-pre-line break-words text-sm">
+              <p className="whitespace-pre-line wrap-anywhere text-sm">
                 <Link to={`/u/${post.author?.username}`} className="font-semibold hover:underline">
                   {post.author?.name}
                 </Link>{' '}

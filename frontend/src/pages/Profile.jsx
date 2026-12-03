@@ -60,7 +60,7 @@ function About({ person, own, contactInfo = {} }) {
   return (
     <div className="card space-y-6 p-4 md:p-6">
       {own && <OwnerPanel />}
-      {person.bio && <p className="whitespace-pre-line break-words leading-relaxed">{person.bio}</p>}
+      {person.bio && <p className="whitespace-pre-line wrap-anywhere leading-relaxed">{person.bio}</p>}
       <Education person={person} own={own} />
       <TagList title="Software" items={person.software} />
       <TagList title="Skills" items={person.skills} />

@@ -100,7 +100,7 @@ export default function ProjectDetail() {
           )}
         </div>
         <UserChip user={project.owner} />
-        {project.description && <p className="whitespace-pre-line break-words text-sm leading-relaxed">{project.description}</p>}
+        {project.description && <p className="whitespace-pre-line wrap-anywhere text-sm leading-relaxed">{project.description}</p>}
         {project.tools?.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {project.tools.map((tool) => (

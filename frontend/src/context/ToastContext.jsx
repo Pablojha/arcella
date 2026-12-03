@@ -67,7 +67,7 @@ export function ToastProvider({ children }) {
                 role="status"
               >
                 <Icon size={18} className={`mt-px shrink-0 ${TONES[type]}`} />
-                <span className="min-w-0 break-words">{message}</span>
+                <span className="min-w-0 wrap-anywhere">{message}</span>
                 {action && (
                   <button
                     type="button"

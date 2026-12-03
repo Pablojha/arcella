@@ -69,7 +69,7 @@ function About({ community }) {
         </div>
       )}
       <div className="card p-5">
-        <p className="whitespace-pre-line break-words leading-relaxed">{community.about || 'No description yet.'}</p>
+        <p className="whitespace-pre-line wrap-anywhere leading-relaxed">{community.about || 'No description yet.'}</p>
       </div>
       <section className="card p-5">
         <h2 className="mb-3 font-semibold">Rules</h2>
