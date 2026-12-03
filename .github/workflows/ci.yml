@@ -49,7 +49,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
           cache: maven
       - run: mvn -B test
         env:
@@ -114,15 +114,80 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: Run the suite
+      - name: Run the suite (every screen size has its own job below)
         working-directory: e2e
-        run: npx playwright test
+        run: npx playwright test --grep-invert "every page fits|sheets and menus"
       - name: Keep the report and server logs when something fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: |
+            e2e/playwright-report
+            e2e/test-results
+            api.log
+            web.log
+
+  # Every page, filled with awkward content, on 12 screens from a 320 px phone to a 1920 px monitor (light and dark),
+  # plus the main sheets and menus on phones: nothing may run past the edge of the screen. Then full-page screenshots
+  # of every page on a small phone, a common phone (also dark), a tablet and a laptop, to look through.
+  e2e-screens:
+    name: End-to-end (every page on every screen)
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+    env:
+      E2E_ADMIN_EMAIL: admin@e2e.arcella
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start the API (not in production mode, so one-time codes come back in responses)
+        working-directory: backend
+        env:
+          MONGODB_URI: mongodb://localhost:27017/arcella_e2e
+          CLIENT_URL: http://localhost:4173
+          ADMIN_EMAIL: admin@e2e.arcella
+          AUTH_RATE_LIMIT: '1000'
+          GITHUB_REPO: ''
+        run: |
+          npm ci
+          nohup npm start > ../api.log 2>&1 &
+      - name: Build and serve the website
+        working-directory: frontend
+        env:
+          VITE_API_URL: http://localhost:5000
+        run: |
+          npm ci
+          npm run build
+          nohup npx vite preview --port 4173 --strictPort > ../web.log 2>&1 &
+      - name: Wait for both servers
+        run: npx --yes wait-on@8 --timeout 90000 http://localhost:5000/api/health http://localhost:4173
+      - name: Install Playwright and its browser
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Every page on every screen
+        working-directory: e2e
+        run: npx playwright test responsive.spec.js --project desktop
+      - name: Screenshots of every page (320, 390 light and dark, 768, 1440)
+        if: success() || failure()
+        working-directory: e2e
+        env:
+          AUDIT_WIDTHS: 320,390,768,1440
+        run: node audit/responsive-audit.mjs || true
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: screens
+          path: |
+            e2e/audit-output
             e2e/playwright-report
             e2e/test-results
             api.log
@@ -190,7 +255,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run the suite
         working-directory: e2e
-        run: npx playwright test
+        run: npx playwright test --grep-invert "every page fits|sheets and menus"
       - name: Keep the report and server logs when something fails
         if: failure()
         uses: actions/upload-artifact@v4

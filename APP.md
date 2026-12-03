@@ -183,7 +183,7 @@ These need the paid Apple Developer Program, because free personal teams can't u
 
 | What | Where | How to run |
 | --- | --- | --- |
-| Every page fits every screen (12 sizes, 320–1920 px, light and dark) and sheets fit phones | `e2e/tests/responsive.spec.js` | Part of the Playwright suite (CI on every push) |
+| Every page fits every screen (12 sizes, 320–1920 px, light and dark) and sheets fit phones | `e2e/tests/responsive.spec.js` | CI on every push (**CI → End-to-end (every page on every screen)**, with full-page screenshots under **Artifacts → screens**), or `npx playwright test responsive.spec.js --project desktop` |
 | Responsive audit with screenshots for review | `e2e/audit/responsive-audit.mjs` | `AUDIT_OUT=<folder> node audit/responsive-audit.mjs` against a test API (see the file) |
 | Android app on an emulator: starts, fits, signs in natively, keeps the session, back button, links, dark mode | `e2e/android/smoke.mjs` | CI (**Mobile apps → Android app on an emulator**), or `node android/smoke.mjs app-debug.apk` with a phone on adb |
 | iOS compile and launch | `.github/workflows/mobile.yml` | CI (macOS) |
@@ -194,6 +194,9 @@ These need the paid Apple Developer Program, because free personal teams can't u
 - **Google sign-in inside the apps** needs the API to hand the session back to the app after Google: open Google in the system browser, return to `arcella://auth?code=…` with a one-time code, and exchange the code for the session cookie through native HTTP.
 - **Upload progress in the apps.** Uploads work, but the app's native HTTP doesn't report progress, so the bar stays hidden and the button's spinner shows the upload is running.
 - **App Links and Universal Links** need the steps above (signing fingerprints, the Apple team id).
+- **A Content-Security-Policy inside the apps.** The website gets its policy from Vercel's headers; the apps load their pages from the phone, where those headers don't apply. A `<meta>` policy in the app build is a good next step, tried first on older Android web views, because Capacitor adds its own script to every page.
+- **Capacitor 9** (released 30 November 2026) needs Node 24; the project and CI use Node 22, so the apps stay on Capacitor 8 until both move.
+- **Build-tool advisories.** `npm audit` reports `tar` and `cross-spawn` advisories in `@capacitor/cli`. It is a development tool that never ships in the website or the apps, and the suggested fix is a breaking upgrade, so revisit it with Capacitor 9. The website's own dependencies audit clean.
 
 ## Troubleshooting
 
