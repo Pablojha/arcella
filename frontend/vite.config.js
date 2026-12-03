@@ -30,9 +30,19 @@ function vendorChunk(id) {
   return undefined;
 }
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: { port: 5173 },
-  preview: { headers: previewHeaders() },
-  build: { rollupOptions: { output: { manualChunks: vendorChunk } } },
+/**
+ * `vite build --mode app` builds the Android and iOS apps (npm run build:app). They run at https://localhost, where the
+ * website's /api rewrite doesn't exist, so they call the API by its own HTTPS address. A value set in the environment
+ * still wins (e.g. a staging API).
+ */
+const APP_DEFAULTS = { VITE_API_URL: `https://${PRODUCTION_API}` };
+
+export default defineConfig(({ mode }) => {
+  if (mode === 'app') for (const [name, value] of Object.entries(APP_DEFAULTS)) process.env[name] ??= value;
+  return {
+    plugins: [react(), tailwindcss()],
+    server: { port: 5173 },
+    preview: { headers: previewHeaders() },
+    build: { rollupOptions: { output: { manualChunks: vendorChunk } } },
+  };
 });

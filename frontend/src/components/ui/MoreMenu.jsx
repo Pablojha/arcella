@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Ellipsis } from 'lucide-react';
+import { onBack } from '../../lib/native';
 import { IconButton } from './Button';
 
 /** "⋯" button with a small menu. Items: { label, icon, onClick, danger }; falsy items are skipped. */
@@ -15,9 +16,11 @@ export default function MoreMenu({ items, label = 'More options', light = false 
     const onKey = (event) => event.key === 'Escape' && setOpen(false);
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', onKey);
+    const offBack = onBack(() => setOpen(false));
     return () => {
       document.removeEventListener('pointerdown', close);
       document.removeEventListener('keydown', onKey);
+      offBack();
     };
   }, [open]);
 

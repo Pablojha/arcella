@@ -4,7 +4,7 @@
  */
 export const SITE = {
   name: 'Arcella',
-  url: (import.meta.env.VITE_SITE_URL || 'https://arcella-seven.vercel.app').replace(/\/+$/, ''),
+  url: (import.meta.env.VITE_SITE_URL || 'https://www.arcella.in').replace(/\/+$/, ''),
   description: 'Arcella is the professional network for architecture students, alumni, faculty and firms in India.',
   /** Legal name of the person or company that runs Arcella. */
   operator: null,

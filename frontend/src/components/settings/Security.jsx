@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, Copy, KeyRound, LogOut, MonitorSmartphone, Sh
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import GoogleButton from '../auth/GoogleButton';
+import { isNative } from '../../lib/native';
 import { useApi } from '../../hooks/useApi';
 import api from '../../lib/api';
 import { ago, deviceName } from '../../lib/format';
@@ -21,6 +22,7 @@ function GoogleAccount() {
     await api.delete('/auth/google');
     await refresh();
   }, 'Google disconnected');
+  if (!user.googleConnected && isNative) return <p className="text-sm text-muted">Connect Google from Arcella's website, in Settings → Security.</p>;
   if (!user.googleConnected) return <GoogleButton intent="link" next="/settings?section=security" label="Connect Google" />;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm">

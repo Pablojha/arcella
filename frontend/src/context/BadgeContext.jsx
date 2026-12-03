@@ -24,8 +24,10 @@ export function BadgeProvider({ children }) {
   useSocketEvent('message:new', refresh);
 
   useEffect(() => {
-    window.addEventListener('chats:changed', refresh);
-    return () => window.removeEventListener('chats:changed', refresh);
+    // 'app:resume': the phone app came back to the front (components/NativeApp.jsx), so counts catch up at once.
+    const events = ['chats:changed', 'app:resume'];
+    events.forEach((name) => window.addEventListener(name, refresh));
+    return () => events.forEach((name) => window.removeEventListener(name, refresh));
   }, [refresh]);
 
   return <BadgeContext value={{ ...badges, refresh }}>{children}</BadgeContext>;

@@ -1,18 +1,39 @@
 import { useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { WifiOff } from 'lucide-react';
+import { isNative } from '../lib/native';
+
+// In the apps the phone's own network status is the reliable one; a web view's navigator.onLine can lag behind it.
+let nativeOnline = true;
 
 const subscribe = (onChange) => {
   window.addEventListener('online', onChange);
   window.addEventListener('offline', onChange);
+  let handle = null;
+  let gone = false;
+  if (isNative) {
+    import('@capacitor/network').then(async ({ Network }) => {
+      const update = ({ connected }) => {
+        nativeOnline = connected;
+        onChange();
+      };
+      update(await Network.getStatus());
+      handle = await Network.addListener('networkStatusChange', update);
+      if (gone) handle.remove();
+    });
+  }
   return () => {
+    gone = true;
+    handle?.remove();
     window.removeEventListener('online', onChange);
     window.removeEventListener('offline', onChange);
   };
 };
 
+const isOnline = () => (isNative ? nativeOnline : navigator.onLine);
+
 export default function OfflineBanner() {
-  const online = useSyncExternalStore(subscribe, () => navigator.onLine);
+  const online = useSyncExternalStore(subscribe, isOnline);
   return (
     <AnimatePresence>
       {!online && (

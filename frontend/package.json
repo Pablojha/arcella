@@ -7,11 +7,31 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "android": "vite build && cap sync android && cap open android"
+    "build:app": "vite build --mode app",
+    "cap:sync": "npm run build:app && cap sync",
+    "assets": "npx @capacitor/assets@4 generate --android --ios --assetPath assets --iconBackgroundColor \"#1d6b47\" --iconBackgroundColorDark \"#1d6b47\" --splashBackgroundColor \"#f7f5f0\" --splashBackgroundColorDark \"#121311\"",
+    "android": "npm run build:app && cap sync android && cap open android",
+    "android:dev": "cap run android --live-reload --external --port 5173",
+    "android:apk": "npm run build:app && cap sync android && node scripts/gradle.mjs assembleDebug",
+    "android:release": "npm run build:app && cap sync android && node scripts/gradle.mjs bundleRelease assembleRelease",
+    "ios": "npm run build:app && cap sync ios && cap open ios",
+    "ios:dev": "cap run ios --live-reload --external --port 5173",
+    "ios:prepare": "npm run build:app && cap sync ios"
   },
   "dependencies": {
-    "@capacitor/android": "^8.6.0",
-    "@capacitor/core": "^8.6.0",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/camera": "^8.2.7",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.6.3",
+    "@capacitor/keyboard": "^8.0.6",
+    "@capacitor/network": "^8.0.1",
+    "@capacitor/push-notifications": "^8.1.3",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/space-grotesk": "^5.3.0",
     "axios": "^1.21.0",
@@ -24,10 +44,14 @@
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.6.0",
+    "@capacitor/cli": "^8.6.3",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.2.1",
     "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3",
     "vite": "^8.3.5"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }

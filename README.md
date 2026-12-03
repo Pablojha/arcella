@@ -13,7 +13,7 @@ Live at **[arcella-seven.vercel.app](https://arcella-seven.vercel.app)**.
 | `backend-springboot/` | Spring Boot 4, Java 21, Spring Security, MongoDB, RS256 JWT, Argon2id, Google OpenID Connect: the auth service, used when the API's `AUTH_SERVICE_URL` is set ([README](backend-springboot/README.md)) | Inside the API on Render, as a native binary on `127.0.0.1` ([how](docs/DEPLOYMENT_GUIDE.md)) |
 | `e2e/` | Playwright with axe-core | GitHub Actions (`.github/workflows/ci.yml`) |
 
-More documentation: [SECURITY.md](SECURITY.md) (security model and incident steps), [docs/API.md](docs/API.md) (endpoints), [docs/AUTHENTICATION_FLOW.md](docs/AUTHENTICATION_FLOW.md) and [docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md) (sign-in, sessions and the auth service), [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md), [docs/COMPLIANCE.md](docs/COMPLIANCE.md) (legal and compliance status), [CHANGELOG.md](CHANGELOG.md), [docs/AUDIT.md](docs/AUDIT.md) (the November 2026 audit), [docs/ROADMAP.md](docs/ROADMAP.md) (the plan towards a full professional network) and [APP.md](APP.md) (Android app).
+More documentation: [SECURITY.md](SECURITY.md) (security model and incident steps), [docs/API.md](docs/API.md) (endpoints), [docs/AUTHENTICATION_FLOW.md](docs/AUTHENTICATION_FLOW.md) and [docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md) (sign-in, sessions and the auth service), [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md), [docs/COMPLIANCE.md](docs/COMPLIANCE.md) (legal and compliance status), [CHANGELOG.md](CHANGELOG.md), [docs/AUDIT.md](docs/AUDIT.md) (the November 2026 audit), [docs/ROADMAP.md](docs/ROADMAP.md) (the plan towards a full professional network) and [APP.md](APP.md) (the Android and iOS apps).
 
 ## Run it locally
 
@@ -171,7 +171,7 @@ Anyone can mark one post a day as **Important** (site admins and college admins 
 ## Installable app
 
 - **PWA:** production builds register `public/sw.js` and ship a manifest and icons. Android and desktop Chrome show an install banner; iOS users get a "Share → Add to Home Screen" hint.
-- **Android:** Capacitor is configured (`frontend/capacitor.config.json`, app id `com.arcella.app`). See [APP.md](APP.md) to build the app and publish it on the Play Store.
+- **Android and iOS:** Capacitor 8 apps (`frontend/android`, `frontend/ios`, app id `in.arcella.app`) built from the same React code. See [APP.md](APP.md) to build, test and publish them.
 
 ## Scripts
 
@@ -183,6 +183,6 @@ Anyone can mark one post a day as **Important** (site admins and college admins 
 | frontend | `npm run dev` | Vite dev server |
 | frontend | `npm run build` | Production build into `dist/` |
 | frontend | `npm run preview` | Serve the production build locally |
-| frontend | `npm run android` | Build, sync to Android and open Android Studio |
+| frontend | `npm run android` / `npm run ios` | Build the app, sync it to Android / iOS and open Android Studio / Xcode (more in [APP.md](APP.md)) |
 | e2e | `npm test` | Playwright browser suite (see [Testing](#testing)) |
 | e2e | `npm run report` | Open the last Playwright report |

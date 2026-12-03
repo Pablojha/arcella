@@ -1,2 +1,5 @@
 # Shell scripts run on Linux servers: always LF, even in Windows checkouts.
 *.sh text eol=lf
+# The Android build wrapper runs on Linux CI and macOS: LF; its Windows twin keeps CRLF.
+gradlew text eol=lf
+*.bat text eol=crlf

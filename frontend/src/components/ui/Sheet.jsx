@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useMedia } from '../../hooks/useMedia';
 import { useViewportHeight } from '../../hooks/useViewportHeight';
+import { onBack } from '../../lib/native';
 
 // Open sheets, newest last: Escape closes only the top one, and the page scrolls again once none is open.
 const stack = [];
@@ -30,10 +31,13 @@ export default function Sheet({ open, onClose, title, size = 'md', expandable = 
     stack.push(id);
     const onKey = (event) => event.key === 'Escape' && stack.at(-1) === id && close.current();
     document.addEventListener('keydown', onKey);
+    // Android's back button closes the sheet, as it closes any dialog, instead of leaving the page under it.
+    const offBack = onBack(() => close.current());
     document.body.style.overflow = 'hidden';
     return () => {
       stack.splice(stack.indexOf(id), 1);
       document.removeEventListener('keydown', onKey);
+      offBack();
       if (!stack.length) document.body.style.overflow = '';
     };
   }, [open]);

@@ -1,82 +1,206 @@
-# Arcella for Android
+# Arcella for Android and iOS
 
-The Android app is the same React build wrapped by [Capacitor](https://capacitorjs.com) (app id `com.arcella.app`). The API's CORS settings already allow the app's origins (`https://localhost` on Android, `capacitor://localhost` on iOS).
+The apps are the website's own React build, bundled inside a native shell with [Capacitor](https://capacitorjs.com) 8. Pages load from the phone, not from the website; only the API is reached over the network, by HTTPS. Everything a member can do on the website works in the app, and the app adds what a phone does better: the system share sheet, the camera, saving files, the back button, links that open the app, haptics and the phone's own network status.
 
-> **Sign-in uses cookies.** Sessions are HttpOnly cookies, but the app runs on `https://localhost` and calls the API on another site, so WebView may not send them. Before the first build:
->
-> - add `"plugins": { "CapacitorHttp": { "enabled": true }, "CapacitorCookies": { "enabled": true } }` to `frontend/capacitor.config.json`;
-> - on a device, check that sign-in, staying signed in and posting all work.
->
-> This hasn't been tested yet; see [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md).
+| | |
+| --- | --- |
+| App id (Android `applicationId`, iOS bundle id) | `in.arcella.app`, permanent once published |
+| Name | Arcella |
+| Android | minimum Android 7 (API 24), targets Android 16 (API 36) |
+| iOS | minimum iOS 15 |
+| Native projects | `frontend/android`, `frontend/ios` (committed; `cap sync` keeps custom settings) |
+| Configuration | `frontend/capacitor.config.ts` |
+| Native code in the web app | `frontend/src/lib/native.js` (helpers) and `frontend/src/components/NativeApp.jsx` (lifecycle) |
 
-## What you need
+## How it fits together
 
-- [Android Studio](https://developer.android.com/studio), which includes the Android SDK and a JDK
-- The API deployed on **HTTPS** (for example Render). Android blocks plain `http://` calls by default.
-- Node.js 20.12+ and `npm install` already run in `frontend/`
+- **Build.** `npm run build:app` is the normal production build (`vite build --mode app`) with one difference: the API address defaults to `https://arcella-api-pablojha.onrender.com`, because the app runs at `https://localhost` (iOS: `capacitor://localhost`), where the website's `/api` rewrite doesn't exist. `cap sync` copies `dist/` into both native projects.
+- **Sign-in.** Sessions stay HttpOnly cookies. Capacitor's native HTTP sends the API calls through the phone's own HTTP stack and cookie store, so the session cookie works across sites and is never readable by the page or stored in `localStorage`. The CSRF token comes from `GET /api/auth/csrf`. Real-time uses a 60-second socket ticket, as on the website.
+- **Google sign-in** is hidden in the apps. Google refuses sign-in inside an app's web view, and a session started in the browser would stay in the browser. Members who joined with Google set a password on the website (Settings → Security) and log in with their email. A native Google flow needs an API hand-off; see [Not done yet](#not-done-yet).
+- **Links.** Links to `arcella.in` and `arcella://…` links open the page inside the app. Links to other sites open in an in-app browser tab (Custom Tabs on Android, Safari View on iOS).
 
-## Build the app
+## Native features
 
-1. **Point the app at your API.** In `frontend/.env`:
+| Feature | How |
+| --- | --- |
+| Launch screen | Arcella icon on paper (dark: on charcoal); hands over to the page's own loading animation at once |
+| Status and navigation bars | Edge to edge; the page uses the real safe-area insets (`env(safe-area-inset-*)`); bar icons follow the light or dark theme |
+| Keyboard | The view shrinks above the keyboard on both platforms; the tab bar steps aside while typing; text fields are 16 px on phones, so iOS never zooms |
+| Back button (Android) | Closes the open sheet, menu, photo viewer or story first, then goes back a page; on the first page it puts the app in the background |
+| Photos | Every photo picker offers **Take a photo** or **Choose from gallery** (Android's photo picker and the iPhone's library); no storage permission needed |
+| Videos, PDFs, documents | The system file picker |
+| Voice notes | Microphone permission asked the first time a member records |
+| Share | The system share sheet, with links to `https://www.arcella.in/...` |
+| Saving files (resumes, data export, resources) | Written to the app's cache, then the share sheet: Save to Files, Drive, another app |
+| Network status | The phone's own network status drives the "You're offline" banner |
+| Coming back to the app | Unread counts refresh and the real-time connection reconnects at once |
+| Haptics | A light tap when liking a post |
+| Dark mode | Follows the phone, or the member's choice in Settings |
+| Deep links | `arcella://u/<username>` and other `arcella://<path>` links; `https://www.arcella.in/...` App Links / Universal Links once set up below |
+
+Permissions: Android asks only for the microphone (voice notes). There's no camera permission (the camera app takes the photo) and no storage permission (the photo picker needs none). iOS shows the camera, photo library and microphone reasons from `Info.plist` the first time each is used.
+
+## Commands
+
+All from `frontend/`:
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | The website with live reload (unchanged) |
+| `npm run build` | The website for Vercel (unchanged) |
+| `npm run build:app` | The app's pages (`dist/`) |
+| `npm run cap:sync` | `build:app`, then copy into both native projects and update plugins |
+| `npm run assets` | Regenerate icons and launch screens from `frontend/assets/` |
+| `npm run android` | Build, sync and open Android Studio |
+| `npm run android:apk` | Build a debug APK from the command line |
+| `npm run android:release` | Build the release bundle (AAB) and APK, signed when a key is set up |
+| `npm run android:dev` | Live reload on a phone or emulator (run `npm run dev -- --host` first) |
+| `npm run ios` | Build, sync and open Xcode (macOS) |
+| `npm run ios:prepare` | Build and sync the iOS project without opening Xcode |
+| `npm run ios:dev` | Live reload on an iPhone or simulator (macOS) |
+
+Run `npm run cap:sync` (or one of the commands above) after every change to the website code, so the apps get it.
+
+## Android
+
+### What you need
+
+- [Android Studio](https://developer.android.com/studio) (includes the Android SDK and JDK 21), or JDK 21 plus the Android command-line tools.
+- Node.js 22 and `npm install` in `frontend/`.
+
+### Get the debug APK without installing anything
+
+GitHub builds it on every push that changes the app (workflow **Mobile apps**). Open the run under **Actions**, then **Artifacts → arcella-android**. The download contains `app-debug.apk` and `app-release.aab`.
+
+### Build it yourself
+
+```bash
+cd frontend
+npm run android:apk
+# → android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Or run `npm run android` and press **Run** in Android Studio, with a phone or emulator selected.
+
+### Install the APK on a phone
+
+1. On the phone, allow installs from your browser or file manager, or turn on **Developer options → USB debugging**.
+2. Either copy `app-debug.apk` to the phone and open it, or connect it by USB and run `adb install -r app-debug.apk`.
+
+The debug app talks to the live API, so you can sign in with a real account. Its web view can be inspected from Chrome on a computer at `chrome://inspect`.
+
+### Release bundle (AAB) for Google Play
+
+1. **Create an upload key, once.** Keep the file and passwords backed up outside the repository; every future update must be signed with the same key.
 
    ```bash
-   VITE_API_URL=https://arcella-api-pablojha.onrender.com
+   keytool -genkeypair -v -keystore arcella-upload.jks -alias arcella-upload -keyalg RSA -keysize 2048 -validity 10000
    ```
 
-2. **Create the Android project** (first time only). This adds `frontend/android/`, which you should commit:
+2. **Tell Gradle where it is.** Either copy `android/keystore.properties.example` to `android/keystore.properties` (git-ignored) and fill it in, or, to sign on GitHub, add these repository secrets: `ARCELLA_KEYSTORE_BASE64` (`base64 -w0 arcella-upload.jks`), `ARCELLA_KEYSTORE_PASSWORD`, `ARCELLA_KEY_ALIAS` and `ARCELLA_KEY_PASSWORD`.
+3. **Build:** `npm run android:release`, giving `android/app/build/outputs/bundle/release/app-release.aab`. On GitHub, the **Mobile apps** run builds it signed and sets the version code to the run number.
+4. **Versions:** each upload needs a higher version code. Locally: `node scripts/gradle.mjs bundleRelease -PversionCode=2 -PversionName=1.0.1`.
 
-   ```bash
-   cd frontend
-   npx cap add android
-   ```
+Without a key the release bundle is built unsigned; that checks the release build, but Play won't accept it.
 
-3. **Generate icons and splash screens** from the ready-made images in `frontend/assets/`:
+### Publish on Google Play
 
-   ```bash
-   npx @capacitor/assets generate --android
-   ```
-
-4. **Build, sync and open Android Studio:**
-
-   ```bash
-   npm run android
-   ```
-
-   This runs `vite build`, copies `dist/` into the Android project (`cap sync android`) and opens Android Studio. Repeat it after every web change.
-
-5. **Try it.** Pick a device or emulator in Android Studio and press **Run**, or run `npx cap run android` from the terminal.
-
-## Make a release build
-
-1. In `android/app/build.gradle`, set `versionCode` (a whole number that must go up with every upload) and `versionName` (what users see, e.g. `1.0.0`).
-2. In Android Studio choose **Build → Generate Signed App Bundle / APK → Android App Bundle**.
-3. Create a new keystore when asked. **Back up the `.jks` file and its passwords.** You need them for every future update, and Play App Signing only protects you if you keep this upload key safe.
-4. Choose the `release` variant. The bundle is written to `android/app/release/app-release.aab`.
-
-## Publish on Google Play
-
-1. **Developer account:** sign up at [play.google.com/console](https://play.google.com/console). There is a one-time registration fee and identity verification.
-2. **Create the app:** name "Arcella", default language, type *App*, *Free*.
+1. **Developer account:** sign up at [play.google.com/console](https://play.google.com/console). There's a one-time registration fee and identity verification.
+2. **Create the app:** name "Arcella", type *App*, *Free*.
 3. **Store listing:**
-   - Short description (up to 80 characters) and a full description
+   - Short and full description
    - App icon 512 × 512: `frontend/assets/play-store-icon-512.png`
    - Feature graphic 1024 × 500
-   - At least two phone screenshots (Home, a portfolio, a college group)
-4. **App content** (all required):
-   - **Privacy policy URL:** `https://arcella-seven.vercel.app/privacy`. Review that page first and set `VITE_CONTACT_EMAIL`.
-   - **Data safety:** declare name, email, photos and videos, files and docs (verification documents, deleted after review), messages and other user-generated content, all encrypted in transit.
-   - **Account deletion:** in the app at **More → Settings → Delete account**. For the web link Play asks for, use `https://arcella-seven.vercel.app/settings` (members sign in, then delete).
-   - **User-generated content:** Arcella has in-app reporting, blocking and an admin moderation queue (**Admin → Reports**), which Google's policy for social apps requires.
-   - **Content rating** questionnaire, **target audience** (choose honestly; many members are college students aged 17 and up) and the **ads** declaration (no ads).
-5. **Testing:** new personal developer accounts must first run a *closed test* with at least 12 opted-in testers for 14 days before they can apply for production access. Check the current rule in Play Console, since Google changes it from time to time.
-6. **Release:** upload `app-release.aab` to the track, add release notes and send it for review. The first review usually takes a few days.
-7. **Updates:** raise `versionCode`, run `npm run android`, generate a new signed bundle and upload it to the same track.
+   - Phone screenshots (the emulator screenshots from the **Mobile apps** run are a start)
+4. **App content:**
+   - **Privacy policy:** `https://www.arcella.in/privacy`. Set `VITE_CONTACT_EMAIL` first.
+   - **Data safety:** name, email, photos and videos, voice notes, files and documents (verification documents are deleted after review), messages and other content members post. All encrypted in transit.
+   - **Account deletion:** in the app at **More → Settings → Delete account**, and on the web at `https://www.arcella.in/settings`.
+   - **User-generated content:** in-app reporting, blocking and the moderation queue (Admin → Reports), as Google requires for social apps.
+   - **Content rating, target audience and ads:** many members are college students aged 17 and up; there are no ads.
+5. **Testing:** new personal developer accounts must run a closed test with at least 12 testers for 14 days before production access. Check the current rule in Play Console.
+6. **Release:** upload `app-release.aab`, enrol in Play App Signing, add release notes and send it for review.
+
+### App Links (arcella.in links open the app)
+
+The app already asks Android to open `https://www.arcella.in/...` and `https://arcella.in/...` links. Android does it only after the site proves the app is Arcella's:
+
+1. In Play Console → **Test and release → App integrity → App signing**, copy the **SHA-256 certificate fingerprint** of the app signing key (and of your upload key, for builds you install yourself).
+2. Publish `frontend/public/.well-known/assetlinks.json` on the website:
+
+   ```json
+   [{
+     "relation": ["delegate_permission/common.handle_all_urls"],
+     "target": { "namespace": "android_app", "package_name": "in.arcella.app",
+                 "sha256_cert_fingerprints": ["AA:BB:…"] }
+   }]
+   ```
+
+3. Check it with `adb shell pm get-app-links in.arcella.app` after installing.
+
+Until then, those links open in the browser as before. `arcella://` links always open the app.
+
+## iOS
+
+### What you need
+
+- A Mac with Xcode 16 or newer (from the App Store). iOS builds can't be made on Windows or Linux.
+- Node.js 22 and `npm install` in `frontend/`. No CocoaPods: the project uses Swift Package Manager.
+- To run on an iPhone: a free Apple ID is enough. To publish: the Apple Developer Program (paid, yearly).
+
+GitHub's **Mobile apps** run builds the iOS app for the simulator on every change, launches it on an iPhone simulator and keeps screenshots (**Artifacts → ios-simulator-screens**). That proves the project compiles; it doesn't sign it.
+
+### Build and run
+
+```bash
+cd frontend
+npm run ios          # builds, syncs and opens Xcode
+```
+
+In Xcode, select the **App** target → **Signing & Capabilities**, choose your team and keep the bundle id `in.arcella.app`. Pick a simulator or a connected iPhone and press **Run**.
+
+### Publish on the App Store
+
+1. In [App Store Connect](https://appstoreconnect.apple.com), create the app with bundle id `in.arcella.app`.
+2. In Xcode, set the version (`MARKETING_VERSION`, now 1.0.0) and build number, then **Product → Archive → Distribute App → App Store Connect**.
+3. Fill in the privacy details (the same data as Google's data safety form), the privacy policy URL and the account-deletion path. Apple requires in-app account deletion: More → Settings → Delete account.
+4. Submit for review.
+
+### Universal Links (arcella.in links open the app)
+
+These need the paid Apple Developer Program, because free personal teams can't use Associated Domains:
+
+1. In Xcode → **Signing & Capabilities**, add **Associated Domains** with `applinks:www.arcella.in` and `applinks:arcella.in`.
+2. Publish `frontend/public/.well-known/apple-app-site-association` (no file extension, served as JSON):
+
+   ```json
+   { "applinks": { "details": [{ "appIDs": ["<TEAM_ID>.in.arcella.app"], "components": [{ "/": "/*" }] }] } }
+   ```
+
+`arcella://` links work without this.
+
+## Testing
+
+| What | Where | How to run |
+| --- | --- | --- |
+| Every page fits every screen (12 sizes, 320–1920 px, light and dark) and sheets fit phones | `e2e/tests/responsive.spec.js` | Part of the Playwright suite (CI on every push) |
+| Responsive audit with screenshots for review | `e2e/audit/responsive-audit.mjs` | `AUDIT_OUT=<folder> node audit/responsive-audit.mjs` against a test API (see the file) |
+| Android app on an emulator: starts, fits, signs in natively, keeps the session, back button, links, dark mode | `e2e/android/smoke.mjs` | CI (**Mobile apps → Android app on an emulator**), or `node android/smoke.mjs app-debug.apk` with a phone on adb |
+| iOS compile and launch | `.github/workflows/mobile.yml` | CI (macOS) |
+
+## Not done yet
+
+- **Push notifications in the apps.** The website's web push keeps working, but app web views can't receive web push. Native push needs a Firebase project (`google-services.json` in `android/app/`), an APNs key from the Apple Developer Program, and an API change to send through Firebase Cloud Messaging. `@capacitor/push-notifications` is installed for that, but not switched on.
+- **Google sign-in inside the apps** needs the API to hand the session back to the app after Google: open Google in the system browser, return to `arcella://auth?code=…` with a one-time code, and exchange the code for the session cookie through native HTTP.
+- **Upload progress in the apps.** Uploads work, but the app's native HTTP doesn't report progress, so the bar stays hidden and the button's spinner shows the upload is running.
+- **App Links and Universal Links** need the steps above (signing fingerprints, the Apple team id).
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| The app opens but data never loads | Check `VITE_API_URL` points at the HTTPS API, then rebuild with `npm run android` |
-| "Can't reach the server" on the first launch | Render's free tier is waking up; it retries fine after 30–60 seconds |
-| CORS error in `chrome://inspect` | Make sure the API runs the current code; it always allows `https://localhost` |
-| Old screens after an update | Run `npm run android` again; `cap sync` copies the new `dist/` |
+| The app opens but data never loads | Render's free API sleeps when idle; the first request can take up to a minute. Check `https://arcella-api-pablojha.onrender.com/api/health` |
+| Old screens after a change | Run `npm run cap:sync` (or `npm run android` / `npm run ios`) again |
+| Live reload can't connect | Phone and computer on the same Wi-Fi; `npm run dev -- --host` running; allow port 5173 through the firewall |
+| `SDK location not found` | Open the project once in Android Studio, or create `android/local.properties` with `sdk.dir=<path to the Android SDK>` |
+| Gradle needs a different Java | Use JDK 21 (Android Studio's bundled JDK works) |

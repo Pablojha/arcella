@@ -1,3 +1,5 @@
+import { openExternal, saveFile } from './native';
+
 const COMPRESSIBLE = ['image/jpeg', 'image/png', 'image/webp'];
 // What the API stores as photos. GIFs stay as they are so they keep moving.
 const ACCEPTED = [...COMPRESSIBLE, 'image/gif'];
@@ -25,11 +27,9 @@ export async function compressImage(file, maxSide = 2048, quality = 0.85) {
   }
 }
 
-/** Hands the browser a file to save under `name`. */
+/** Saves a file under `name`: a download on the website, the share sheet (Save to Files, Drive…) in the apps. */
 export function saveBlob(blob, name) {
-  const href = URL.createObjectURL(blob);
-  Object.assign(document.createElement('a'), { href, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(href), 2000);
+  return saveFile(blob, name);
 }
 
 /** Saves a file under its original name; falls back to opening it when the host blocks fetches. */
@@ -37,8 +37,8 @@ export async function downloadFile(url, name) {
   try {
     const response = await fetch(url);
     if (!response.ok) throw new Error(response.statusText);
-    saveBlob(await response.blob(), name);
+    await saveBlob(await response.blob(), name);
   } catch {
-    window.open(url, '_blank', 'noopener');
+    openExternal(url);
   }
 }

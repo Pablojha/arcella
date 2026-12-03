@@ -17,7 +17,7 @@ Session cookies only reach the API if the browser sees it as the same site. `fro
 - **Proxies:** the API trusts two (Vercel, then Render's), so sign-in limits and the device list see members' real addresses. Set `TRUST_PROXY=1` on Render only if the site goes back to calling Render directly.
 - **Checked live:** sign-up, staying signed in after a reload, chat, changes with the CSRF token, log out and in. Uploads up to 30 MB pass through the rewrite.
 
-**The Android app** (Capacitor, not built yet) uses native HTTP and cookies (`frontend/capacitor.config.json`) and reads the CSRF token from `GET /api/auth/csrf`. It still has to be tried on a device ([APP.md](../APP.md)).
+**The Android and iOS apps** (Capacitor) call the API by its HTTPS address with native HTTP and cookies (`frontend/capacitor.config.ts`) and read the CSRF token from `GET /api/auth/csrf`. CI builds both and checks the Android app on an emulator ([APP.md](../APP.md)).
 
 ## 2. The service inside the API
 

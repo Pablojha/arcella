@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../lib/api';
 import { mediaUrl, timeAgo } from '../../lib/format';
+import { onBack } from '../../lib/native';
 import Avatar from '../ui/Avatar';
 
 const DURATION = 5000;
@@ -160,9 +161,11 @@ export default function StoryViewer({ groups, index, onIndex, onSeen, onDeleted 
     document.body.style.overflow = 'hidden';
     const onKey = (event) => event.key === 'Escape' && onIndex(null);
     document.addEventListener('keydown', onKey);
+    const offBack = onBack(() => onIndex(null));
     return () => {
       document.body.style.overflow = '';
       document.removeEventListener('keydown', onKey);
+      offBack();
     };
   }, [open, onIndex]);
 

@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
 import { mediaUrl, videoUrl } from '../../lib/format';
+import { onBack } from '../../lib/native';
 
 /**
  * Full-screen viewer for photos and videos. `items` are image URLs or { url, kind: 'image' | 'video' }; it is controlled,
@@ -33,7 +34,11 @@ export default function Lightbox({ items, index, onChange }) {
       if (many && event.key === 'ArrowLeft') onChange((index - 1 + list.length) % list.length);
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    const offBack = onBack(() => onChange(null));
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      offBack();
+    };
   }, [open, many, index, list.length, onChange]);
 
   const stop = (event) => event.stopPropagation();

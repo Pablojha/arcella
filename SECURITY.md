@@ -86,6 +86,6 @@ CI runs `npm audit --omit=dev --audit-level=high` for the API and the website on
 
 ## Known limitations
 
-- Session cookies need the website and API on one site: the website must call its own `/api`, which Vercel forwards to Render ([docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)). The Android app needs Capacitor's native cookies before its first build ([APP.md](APP.md)).
+- Session cookies need the website and API on one site: the website must call its own `/api`, which Vercel forwards to Render ([docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)). The Android and iOS apps use Capacitor's native HTTP and cookie store for this ([APP.md](APP.md)).
 - Uploaded photos, videos and voice notes are served from public, unguessable Cloudinary URLs; anyone with a link can open that file.
 - Render's free plan sleeps after 15 idle minutes; a scheduled workflow keeps it awake during Indian daytime.

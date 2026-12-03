@@ -8,4 +8,4 @@ Disallow: /saved
 Disallow: /settings
 Disallow: /reset
 
-Sitemap: https://arcella-seven.vercel.app/sitemap.xml
+Sitemap: https://www.arcella.in/sitemap.xml

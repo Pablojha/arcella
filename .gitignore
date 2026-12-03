@@ -14,6 +14,8 @@ backend/uploads/
 *.log
 e2e/test-results/
 e2e/playwright-report/
+e2e/android/output/
+e2e/audit-output/
 .DS_Store
 Thumbs.db
 .idea/
@@ -22,3 +24,11 @@ Thumbs.db
 # Private keys (the auth service signing key)
 *.pem
 *.key
+
+# App signing keys and their passwords (frontend/android/keystore.properties)
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+keystore.properties

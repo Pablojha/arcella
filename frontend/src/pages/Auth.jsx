@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import CodeStep from '../components/auth/CodeStep';
 import GoogleButton, { GOOGLE_MESSAGES } from '../components/auth/GoogleButton';
+import { isNative } from '../lib/native';
 import TwoFactorStep from '../components/auth/TwoFactorStep';
 import AuthLayout from '../components/layout/AuthLayout';
 import Button from '../components/ui/Button';
@@ -159,7 +160,11 @@ export default function Auth({ mode }) {
           {register ? 'Create account' : 'Log in'}
         </Button>
       </form>
-      {options?.google && (
+      {/* Google refuses sign-in inside an app's web view, and its session would land in the browser, not the app. */}
+      {options?.google && isNative && (
+        <p className="mt-4 text-center text-xs text-muted">Joined with Google? Set a password on arcella.in (Settings → Security), then log in here with your email.</p>
+      )}
+      {options?.google && !isNative && (
         <div className="mt-4 space-y-2">
           <p className="text-center text-xs text-muted">or</p>
           <GoogleButton intent={register ? 'signup' : 'login'} next={next} disabled={register && !form.acceptTerms} />

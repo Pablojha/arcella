@@ -5,6 +5,7 @@ import AppShell from './components/layout/AppShell';
 import RequireAuth from './components/layout/RequireAuth';
 import LoadingScreen from './components/LoadingScreen';
 import MessageAlerts from './components/MessageAlerts';
+import NativeApp from './components/NativeApp';
 import OfflineBanner from './components/OfflineBanner';
 import StorageNotice from './components/StorageNotice';
 import { useAuth } from './context/AuthContext';
@@ -126,8 +127,13 @@ export default function App() {
     if (!signedIn) return undefined;
     const id = setTimeout(() => TAB_PAGES.forEach((Page) => Page.preload()), 1500);
     socket.connect();
+    // A phone may drop the connection while the app sleeps; reconnect as soon as it's back instead of waiting for a
+    // ping to time out.
+    const wake = () => !socket.connected && socket.connect();
+    window.addEventListener('app:resume', wake);
     return () => {
       clearTimeout(id);
+      window.removeEventListener('app:resume', wake);
       socket.disconnect();
     };
   }, [signedIn]);
@@ -135,6 +141,7 @@ export default function App() {
   return (
     <>
       <AnimatePresence>{!(ready && splashDone) && <LoadingScreen key="splash" done={ready} />}</AnimatePresence>
+      <NativeApp />
       <OfflineBanner />
       {user && <MessageAlerts />}
       {ready && (
