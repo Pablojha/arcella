@@ -17,6 +17,9 @@ function previewHeaders() {
     value
       .replaceAll(`https://${PRODUCTION_API}`, api.origin)
       .replaceAll(`wss://${PRODUCTION_API}`, `${api.protocol === 'https:' ? 'wss' : 'ws'}://${api.host}`)
+      // The website gets photos and files from its own address (/uploads is rewritten to the API); a build pointed
+      // at a separate API address loads them from there.
+      .replace(/\b(img-src|media-src|frame-src) ([^;]*)/g, `$1 $2 ${api.origin}`)
       .replace('; upgrade-insecure-requests', '');
   return Object.fromEntries(headers.find((rule) => rule.source === '/(.*)').headers.map(({ key, value }) => [key, local(value)]));
 }
