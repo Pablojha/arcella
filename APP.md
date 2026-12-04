@@ -234,7 +234,12 @@ These need the paid Apple Developer Program, because free personal teams can't u
 - **App Links and Universal Links** need the steps above (signing fingerprints, the Apple team id).
 - **A Content-Security-Policy inside the apps.** The website gets its policy from Vercel's headers; the apps load their pages from the phone, where those headers don't apply. A `<meta>` policy in the app build is a good next step, tried first on older Android web views, because Capacitor adds its own script to every page.
 - **Capacitor 9** (released 30 November 2026) needs Node 24; the project and CI use Node 22, so the apps stay on Capacitor 8 until both move.
-- **Build-tool advisories.** `npm audit` reports `tar` and `cross-spawn` advisories in `@capacitor/cli`. It is a development tool that never ships in the website or the apps, and the suggested fix is a breaking upgrade, so revisit it with Capacitor 9. The website's own dependencies audit clean.
+- **Build-tool advisories.** `npm audit` still reports `tar` advisories in `@capacitor/cli`:
+  - Those advisories are fixed only in `tar` 8, and Capacitor 8 and 9 both require `tar` 7, so `tar` sits at the newest 7.x (7.5.24).
+  - `@capacitor/cli` is a development tool that only unpacks Capacitor's own templates and never ships in the website or the apps.
+  - `cross-spawn` is patched (7.1.2).
+  - The website's and the API's shipped dependencies audit clean.
+  - The API tests' `socket.io-client` is pinned to the patched `ws` through `overrides` in `backend/package.json`. Drop that once `engine.io-client` allows `ws` 8.23.
 
 ## Troubleshooting
 
