@@ -12,8 +12,14 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     const onChange = (event) => setSystemDark(event.matches);
+    // The Android app hears the phone's dark mode from its activity (MainActivity), as its web view keeps the first one.
+    const onAppNight = (event) => setSystemDark(event.detail === true);
     media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
+    window.addEventListener('app:night', onAppNight);
+    return () => {
+      media.removeEventListener('change', onChange);
+      window.removeEventListener('app:night', onAppNight);
+    };
   }, []);
 
   useEffect(() => {
