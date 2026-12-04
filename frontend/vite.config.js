@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -38,7 +38,12 @@ function vendorChunk(id) {
  * website's /api rewrite doesn't exist, so they call the API by its own HTTPS address. A value set in the environment
  * still wins (e.g. a staging API).
  */
-const APP_DEFAULTS = { VITE_API_URL: `https://${PRODUCTION_API}` };
+const APP_DEFAULTS = {
+  VITE_API_URL: `https://${PRODUCTION_API}`,
+  // Notifications in the Android app need Firebase in the app itself (android/app/google-services.json); without it,
+  // asking Firebase for a token would crash the app, so the pages only ask when the build has it.
+  VITE_APP_PUSH: existsSync(new URL('./android/app/google-services.json', import.meta.url)) ? 'on' : 'off',
+};
 
 export default defineConfig(({ mode }) => {
   if (mode === 'app') for (const [name, value] of Object.entries(APP_DEFAULTS)) process.env[name] ??= value;

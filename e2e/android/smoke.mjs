@@ -80,7 +80,8 @@ await device.shell(`pm clear ${APP}`);
 let page = await launch();
 
 await check('the app runs its bundled pages natively, not the website', async () => {
-  const where = await page.evaluate(() => ({ native: window.Capacitor?.isNativePlatform?.(), platform: window.Capacitor?.getPlatform?.(), origin: location.origin }));
+  const where = await page.evaluate(() => ({ native: window.Capacitor?.isNativePlatform?.(), platform: window.Capacitor?.getPlatform?.(), origin: location.origin, browser: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] }));
+  results.push(`ℹ web view ${where.browser}`);
   expect(where.native === true && where.platform === 'android', JSON.stringify(where));
   expect(where.origin === 'https://localhost', `origin ${where.origin}`);
 });
@@ -114,7 +115,9 @@ await check('home fits the phone screen, with the tab bar inside the safe area',
 });
 
 await check('the back button closes a sheet before leaving the page', async () => {
-  await page.getByRole('button', { name: 'Create a post' }).click();
+  // Clicked by event: Playwright's own click hangs on this floating button in the emulator's web view while scrolling
+  // it into view, and this check is about the back button.
+  await page.getByRole('button', { name: 'Create a post' }).dispatchEvent('click');
   await page.getByRole('dialog', { name: 'Create a post' }).waitFor();
   await shot('3-sheet');
   await device.shell('input keyevent KEYCODE_BACK');
@@ -144,6 +147,17 @@ await check('the session survives closing and reopening the app', async () => {
   await page.getByRole('navigation', { name: 'Main' }).waitFor({ timeout: 60_000 });
 });
 
+await check('a link that starts the app opens its page once, and the app moves on from there', async () => {
+  await device.shell(`am force-stop ${APP}`);
+  page = await launch('arcella://jobs');
+  await page.waitForURL('**/jobs', { timeout: 30_000 });
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'More' }).click();
+  await page.waitForURL('**/more');
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  const where = await page.evaluate(() => location.pathname);
+  expect(where === '/more', `went to ${where} instead of staying on /more`);
+});
+
 await check('dark mode follows the phone', async () => {
   await device.shell('cmd uimode night yes');
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'), null, { timeout: 15_000 });
@@ -154,6 +168,8 @@ await check('dark mode follows the phone', async () => {
 fs.writeFileSync(new URL('results.txt', OUT), `${results.join('\n')}\n`);
 await device.close();
 const failed = results.filter((line) => line.startsWith('✗'));
-console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
-if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Android app checks (${results.length - failed.length}/${results.length} passed)::${results.join('%0A')}`);
+const passed = results.filter((line) => line.startsWith('✓'));
+const score = `${passed.length}/${passed.length + failed.length}`;
+console.log(`\n${score} checks passed`);
+if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Android app checks (${score} passed)::${results.join('%0A')}`);
 process.exit(failed.length ? 1 : 0);

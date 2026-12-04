@@ -8,6 +8,23 @@ try {
 
 const list = (value = '') => value.split(',').map((item) => item.trim()).filter(Boolean);
 const { env: e } = process;
+
+/**
+ * The Firebase service account the Android app's notifications are sent with (Firebase console → Project settings →
+ * Service accounts → Generate new private key), as the downloaded JSON on one line or base64. Null when not set.
+ */
+function firebaseAccount(value) {
+  if (!value) return null;
+  const text = value.trim().startsWith('{') ? value : Buffer.from(value, 'base64').toString('utf8');
+  let key;
+  try {
+    key = JSON.parse(text);
+  } catch {
+    key = {};
+  }
+  if (!key.project_id || !key.client_email || !key.private_key) throw new Error('FCM_SERVICE_ACCOUNT must be a Firebase service account key (JSON, or JSON in base64)');
+  return { projectId: key.project_id, clientEmail: key.client_email, privateKey: key.private_key, tokenUri: key.token_uri || 'https://oauth2.googleapis.com/token' };
+}
 const clientUrls = list(e.CLIENT_URL || 'http://localhost:5173');
 
 export const env = {
@@ -53,6 +70,10 @@ export const env = {
     privateKey: e.VAPID_PRIVATE_KEY,
     subject: e.VAPID_SUBJECT || clientUrls.find((url) => url.startsWith('https://')) || `mailto:${list(e.ADMIN_EMAIL)[0] || 'admin@localhost'}`,
   },
+  // Notifications for the Android app go through Firebase Cloud Messaging (free); off until the key is set.
+  firebase: firebaseAccount(e.FCM_SERVICE_ACCOUNT),
+  // Firebase's sending API; tests point it at a local stand-in.
+  fcmApiUrl: (e.FCM_API_URL || 'https://fcm.googleapis.com').replace(/\/+$/, ''),
 };
 
 if (env.isProd && !e.JWT_SECRET) throw new Error('JWT_SECRET must be set in production');

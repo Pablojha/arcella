@@ -55,6 +55,36 @@ const { default: webpush } = await import('web-push');
 const vapid = webpush.generateVAPIDKeys();
 Object.assign(process.env, { VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey });
 
+// A stand-in for Google, for the Android app's notifications: it signs the server in only with a request signed by
+// the service account's key, and takes notifications like Firebase Cloud Messaging's HTTP v1 API, answering 404
+// UNREGISTERED for an app that was uninstalled (tokens starting "gone").
+const firebaseKeys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const firebaseRequests = [];
+let firebaseArrived = null;
+const firebaseStub = http.createServer((req, res) => {
+  let raw = '';
+  req.on('data', (chunk) => (raw += chunk));
+  req.on('end', () => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/token') {
+      const [head, claims, signature] = new URLSearchParams(raw).get('assertion').split('.');
+      const signed = crypto.verify('RSA-SHA256', Buffer.from(`${head}.${claims}`), firebaseKeys.publicKey, Buffer.from(signature, 'base64url'));
+      const { scope } = JSON.parse(Buffer.from(claims, 'base64url'));
+      if (!signed || scope !== 'https://www.googleapis.com/auth/firebase.messaging') return res.writeHead(401).end('{}');
+      return res.end(JSON.stringify({ access_token: 'stub-access', expires_in: 3600 }));
+    }
+    const { message } = JSON.parse(raw);
+    firebaseRequests.push({ path: req.url, authorization: req.headers.authorization, message });
+    if (message.token.startsWith('gone')) return res.writeHead(404).end(JSON.stringify({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }));
+    res.end(JSON.stringify({ name: 'projects/arcella-test/messages/1' }));
+    firebaseArrived?.();
+  });
+});
+await new Promise((resolve) => firebaseStub.listen(0, '127.0.0.1', resolve));
+const firebaseUrl = `http://127.0.0.1:${firebaseStub.address().port}`;
+const firebaseAccount = { project_id: 'arcella-test', client_email: 'push@arcella-test.iam.gserviceaccount.com', private_key: firebaseKeys.privateKey.export({ type: 'pkcs8', format: 'pem' }), token_uri: `${firebaseUrl}/token` };
+Object.assign(process.env, { FCM_API_URL: firebaseUrl, FCM_SERVICE_ACCOUNT: Buffer.from(JSON.stringify(firebaseAccount)).toString('base64') });
+
 const { default: mongoose } = await import('mongoose');
 const { io } = await import('socket.io-client');
 const { default: app } = await import('../src/app.js');
@@ -146,6 +176,7 @@ function pushDevice(endpoint) {
 after(async () => {
   server?.close();
   claudeStub.close();
+  firebaseStub.close();
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
   await fs.rm(process.env.UPLOAD_DIR, { recursive: true, force: true });
@@ -411,6 +442,67 @@ test('pushes messages and reactions to other devices, never into the chat being 
   await expectQuiet();
   bilalLive.disconnect();
   service.close();
+});
+
+test('pushes to the Android app through Firebase, never while it is on screen, and forgets an uninstalled app', async () => {
+  const { asha, bilal } = people;
+  const app = `app-${crypto.randomBytes(48).toString('base64url')}:APA91b`;
+  const gone = `gone-${crypto.randomBytes(24).toString('base64url')}`;
+  const send = (text) => call('POST', `/messages/${bilal.user._id}`, { token: asha.token, body: { text } });
+  const expectNotification = () =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('No notification reached Firebase')), 3000);
+      firebaseArrived = () => {
+        clearTimeout(timer);
+        firebaseArrived = null;
+        resolve(firebaseRequests.filter((request) => request.message.token === app).at(-1));
+      };
+    });
+  const expectQuiet = async () => {
+    const before = firebaseRequests.length;
+    await pause(400);
+    assert.equal(firebaseRequests.length, before, 'expected no notification');
+  };
+  const appsOf = (prefix) => mongoose.connection.collection('pushsubscriptions').countDocuments({ endpoint: { $regex: `^fcm:${prefix}` } });
+
+  assert.equal((await call('GET', '/push/key')).app, true);
+  await call('POST', '/push/apps', { token: bilal.token, body: { token: 'not a token!' }, status: 400 });
+  await call('POST', '/push/apps', { body: { token: app }, status: 401 });
+  await call('POST', '/push/apps', { token: bilal.token, body: { token: app } });
+  await call('POST', '/push/apps', { token: bilal.token, body: { token: gone } });
+
+  // The sender's name and words, one notification per chat, opening that chat; Firebase's data values are all text.
+  let pushed = expectNotification();
+  await send('Studio at 9?');
+  const { path: sentTo, authorization, message } = await pushed;
+  assert.equal(sentTo, '/v1/projects/arcella-test/messages:send');
+  assert.equal(authorization, 'Bearer stub-access');
+  assert.deepEqual([message.notification.title, message.notification.body, message.data.url], ['Asha Rao', 'Studio at 9?', `/messages/${asha.user._id}`]);
+  assert.deepEqual([message.android.collapse_key, message.android.notification.tag, message.android.notification.channel_id], [`chat-${asha.user._id}`, `chat-${asha.user._id}`, 'messages']);
+  assert.ok(Object.values(message.data).every((value) => typeof value === 'string'));
+  for (let tries = 0; tries < 20 && (await appsOf('gone')); tries += 1) await pause(50);
+  assert.equal(await appsOf('gone'), 0, 'the uninstalled app is forgotten');
+
+  // With the app on screen, a banner instead; in the background, a notification again.
+  const bilalLive = await socketOf('bilal');
+  await bilalLive.emitWithAck('presence', { visible: true, chat: null, endpoint: `fcm:${app}` });
+  const banner = next(bilalLive, 'message:alert');
+  await send('Bring the model');
+  assert.equal((await banner).body, 'Bring the model');
+  await expectQuiet();
+  await bilalLive.emitWithAck('presence', { visible: false, chat: null, endpoint: `fcm:${app}` });
+  pushed = expectNotification();
+  await send('Leaving now');
+  assert.equal((await pushed).message.notification.body, 'Leaving now');
+
+  // Turning notifications off (or signing out) forgets the app on that phone; only its owner can remove it.
+  await call('DELETE', '/push/apps', { token: asha.token, body: { token: app } });
+  assert.equal(await appsOf('app-'), 1);
+  await call('DELETE', '/push/apps', { token: bilal.token, body: { token: app } });
+  assert.equal(await appsOf('app-'), 0);
+  await send('Anyone?');
+  await expectQuiet();
+  bilalLive.disconnect();
 });
 
 test('verifies a college by email code with limited attempts', async () => {

@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useToast } from '../../context/ToastContext';
+import { isNative } from '../../lib/native';
 import { disablePush, enablePush, pushState } from '../../lib/push';
 import { Skeleton } from '../ui/Skeleton';
 import Toggle from '../ui/Toggle';
 
-const NOTES = {
-  unsupported: "This browser can't show notifications from Arcella. On an iPhone, add Arcella to your Home Screen and open it from there.",
-  blocked: 'Notifications are blocked for Arcella. Allow them in your browser or phone settings, then come back here.',
-};
+const NOTES = isNative
+  ? {
+      unsupported: "This version of the app can't show notifications yet. New messages still appear while Arcella is open.",
+      blocked: 'Notifications are blocked for Arcella. Allow them in your phone’s settings (Apps → Arcella → Notifications), then come back here.',
+    }
+  : {
+      unsupported: "This browser can't show notifications from Arcella. On an iPhone, add Arcella to your Home Screen and open it from there.",
+      blocked: 'Notifications are blocked for Arcella. Allow them in your browser or phone settings, then come back here.',
+    };
 
-/** Turns message notifications on or off for this device only. */
+/** Turns message notifications on or off for this device only; off stays off until the member turns them on here. */
 export default function PushSetting() {
   const toast = useToast();
   const [state, setState] = useState(null);
@@ -20,8 +26,8 @@ export default function PushSetting() {
 
   const change = async (on) => {
     try {
-      if (on && (await enablePush()) === 'denied') toast.info('Notifications are blocked. You can allow them for Arcella in your browser settings.');
-      if (!on) await disablePush();
+      if (on && (await enablePush()) === 'denied') toast.info(`Notifications are blocked. You can allow them for Arcella in your ${isNative ? 'phone' : 'browser'} settings.`);
+      if (!on) await disablePush({ keepOff: true });
       setState(await pushState());
     } catch {
       toast.error("Couldn't change notifications on this device. Please try again.");

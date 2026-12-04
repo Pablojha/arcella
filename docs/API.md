@@ -36,7 +36,7 @@ Get a 60-second ticket from `GET /api/auth/socket-ticket`, then connect to the A
 
 ## Push notifications
 
-`GET /api/push/key` returns the public VAPID key (or `null` when push isn't configured). `POST /api/push/subscriptions` saves the browser's subscription `{ endpoint, keys: { p256dh, auth } }` for the signed-in member; only Google, Mozilla, Apple and Microsoft push endpoints are accepted. `DELETE` with `{ endpoint }` removes it (sent on sign-out).
+`GET /api/push/key` returns the public VAPID key (or `null` when push isn't configured). `POST /api/push/subscriptions` saves the browser's subscription `{ endpoint, keys: { p256dh, auth } }` for the signed-in member; only Google, Mozilla, Apple and Microsoft push endpoints are accepted. `DELETE` with `{ endpoint }` removes it (sent on sign-out). The response of `GET /api/push/key` also says `app: true` when the Android app can get notifications (FCM_SERVICE_ACCOUNT is set); the app then saves its Firebase token with `POST /api/push/apps` `{ token }` and removes it with `DELETE /api/push/apps` `{ token }`.
 
 ## Endpoints
 
@@ -206,6 +206,8 @@ Get a 60-second ticket from `GET /api/auth/socket-ticket`, then connect to the A
 | GET | `/api/push/key` | public | key |
 | POST | `/api/push/subscriptions` | member | subscribe |
 | DELETE | `/api/push/subscriptions` | member | unsubscribe |
+| POST | `/api/push/apps` | member | addApp (Android app, Firebase token) |
+| DELETE | `/api/push/apps` | member | removeApp |
 | GET | `/api/gifs` | member | search |
 | GET | `/api/notifications` | member | list |
 | GET | `/api/notifications/badges` | member | badges |

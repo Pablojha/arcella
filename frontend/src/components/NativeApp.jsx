@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, Images } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
-import { appPath, isNative, openExternal, pickPhotos, platform, runBackHandler } from '../lib/native';
+import { appPath, isNative, openExternal, pickPhotos, platform, runBackHandler, setAppInFront } from '../lib/native';
+import { onNotificationTap } from '../lib/push';
 import Sheet from './ui/Sheet';
 
 /**
@@ -13,26 +14,36 @@ import Sheet from './ui/Sheet';
  * - Links: arcella.in links and arcella:// links (from other apps, notifications and verified App Links) open the
  *   page inside the app; links to other sites open in an in-app browser tab instead of replacing the app.
  * - Status bar text follows the app's light or dark theme; the launch screen hands over to the page's own loader.
- * - Coming back to the app (resume) tells the pages, so live data catches up after the phone slept.
+ * - Coming back to the app (resume) tells the pages, so live data catches up after the phone slept; whether the app
+ *   is in front decides between an in-app banner and a notification for new messages.
+ * - Tapping a notification (Android app built with Firebase) opens its chat.
  */
 export default function NativeApp() {
   const navigate = useNavigate();
+  // The phone's listeners are set up once: navigate changes with every page, and setting them up again would leave
+  // moments without a back button handler, and open the link that started the app again (the launch URL stays).
+  const navigateRef = useRef(navigate);
   const { dark } = useTheme();
   // The photo picker (file input) waiting for the member to choose the camera or the gallery.
   const [photoInput, setPhotoInput] = useState(null);
+
+  useEffect(() => {
+    navigateRef.current = navigate;
+  });
 
   useEffect(() => {
     if (!isNative) return undefined;
     let cancelled = false;
     const handles = [];
     const keep = (handle) => (cancelled ? handle.remove() : handles.push(handle));
+    const go = (path, options) => !cancelled && navigateRef.current(path, options);
     // A cold start from a link can report it twice (launch URL and appUrlOpen); open it once.
     let lastLink = null;
     const openLink = (url, replace = false) => {
       const path = appPath(url);
-      if (!path || url === lastLink || cancelled) return;
+      if (!path || url === lastLink) return;
       lastLink = url;
-      navigate(path, { replace });
+      go(path, { replace });
     };
 
     import('@capacitor/app').then(async ({ App }) => {
@@ -45,9 +56,13 @@ export default function NativeApp() {
       );
       keep(await App.addListener('appUrlOpen', ({ url }) => openLink(url)));
       keep(await App.addListener('resume', () => window.dispatchEvent(new Event('app:resume'))));
+      keep(await App.addListener('appStateChange', ({ isActive }) => setAppInFront(isActive)));
       const launch = await App.getLaunchUrl();
       if (launch?.url) openLink(launch.url, true);
     });
+
+    // A tapped notification opens its chat, also when the tap started the app (the plugin keeps that tap for us).
+    onNotificationTap((path) => go(path)).then((handle) => handle && keep(handle), () => {});
 
     if (platform === 'ios') {
       import('@capacitor/keyboard').then(async ({ Keyboard }) => {
@@ -77,7 +92,7 @@ export default function NativeApp() {
       if (!/^https?:/.test(href) || new URL(href).origin === window.location.origin) return;
       event.preventDefault();
       const path = appPath(href);
-      if (path) navigate(path);
+      if (path) go(path);
       else openExternal(href);
     };
     document.addEventListener('click', onClick);
@@ -88,7 +103,7 @@ export default function NativeApp() {
       document.removeEventListener('click', onClick);
       document.removeEventListener('click', onFileClick, true);
     };
-  }, [navigate]);
+  }, []);
 
   useEffect(() => {
     if (!isNative) return;

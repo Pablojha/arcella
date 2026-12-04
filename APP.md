@@ -35,10 +35,11 @@ The apps are the website's own React build, bundled inside a native shell with [
 | Network status | The phone's own network status drives the "You're offline" banner |
 | Coming back to the app | Unread counts refresh and the real-time connection reconnects at once |
 | Haptics | A light tap when liking a post |
-| Dark mode | Follows the phone, or the member's choice in Settings |
+| Dark mode | Follows the phone, also when it changes while the app is open (Android tells the page from `MainActivity`), or the member's choice in Settings |
 | Deep links | `arcella://u/<username>` and other `arcella://<path>` links; `https://www.arcella.in/...` App Links / Universal Links once set up below |
+| Message notifications (Android) | Through Firebase Cloud Messaging, once set up (see **Push notifications** below): one notification per chat, tapping opens the chat, none while the app is on screen (an in-app banner instead), Android 13+ asks first |
 
-Permissions: Android asks only for the microphone (voice notes). There's no camera permission (the camera app takes the photo) and no storage permission (the photo picker needs none). iOS shows the camera, photo library and microphone reasons from `Info.plist` the first time each is used.
+Permissions: Android asks for the microphone (voice notes) and, on Android 13 and later, for notifications when the member turns them on. There's no camera permission (the camera app takes the photo) and no storage permission (the photo picker needs none). iOS shows the camera, photo library and microphone reasons from `Info.plist` the first time each is used.
 
 ## Commands
 
@@ -140,6 +141,36 @@ The app already asks Android to open `https://www.arcella.in/...` and `https://a
 
 Until then, those links open in the browser as before. `arcella://` links always open the app.
 
+### Push notifications (Android)
+
+The app gets message notifications through Firebase Cloud Messaging, which is free (the Spark plan is enough). It
+stays off until both of these are done; until then, Settings says notifications aren't available in this version.
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project and add an Android app with the
+   package name `in.arcella.app`. Download its `google-services.json`.
+   - For your own builds, put it at `frontend/android/app/google-services.json`.
+   - For the APKs and bundles GitHub builds, add a repository secret **GOOGLE_SERVICES_JSON** holding the file's
+     contents (Settings → Secrets and variables → Actions).
+
+   `npm run build:app` switches notifications on in the app only when that file is there, because asking Firebase
+   for a token without it would crash the app.
+2. In the same project, go to **Project settings → Service accounts → Generate new private key**. On Render, set
+   **FCM_SERVICE_ACCOUNT** to the downloaded JSON, either on one line or base64-encoded. This key can send
+   notifications to every app install, so keep it out of the repository.
+3. Build the app again and install it. Members turn notifications on from the prompt in Messages, or in
+   **Settings → Notifications**. Android 13 and later ask for permission first.
+
+How it works:
+
+- The app registers its Firebase token with `POST /api/push/apps`.
+- The API sends a message's alert there through the Firebase HTTP v1 API, signing in with the service account key
+  (`backend/src/services/fcm.js`).
+- Each chat gets one notification, replaced by newer ones, in an Android channel called **Messages**. Notifications
+  are private on the lock screen.
+- There's no push while the app is in front; an in-app banner appears instead.
+- Turning notifications off, or logging out, removes the token. Uninstalled apps are forgotten the next time Firebase
+  reports them.
+
 ## iOS
 
 ### What you need
@@ -190,7 +221,8 @@ These need the paid Apple Developer Program, because free personal teams can't u
 
 ## Not done yet
 
-- **Push notifications in the apps.** The website's web push keeps working, but app web views can't receive web push. Native push needs a Firebase project (`google-services.json` in `android/app/`), an APNs key from the Apple Developer Program, and an API change to send through Firebase Cloud Messaging. `@capacitor/push-notifications` is installed for that, but not switched on.
+- **Android notifications are built but not switched on.** They need the Firebase steps under **Push notifications**. The server side is tested against a stand-in for Firebase; real delivery to a phone has not been tried yet.
+- **Notifications in the iOS app** need an APNs key, which only the paid Apple Developer Program gives, so they aren't built. The iOS app shows new messages while it is open.
 - **Google sign-in inside the apps** needs the API to hand the session back to the app after Google: open Google in the system browser, return to `arcella://auth?code=…` with a one-time code, and exchange the code for the session cookie through native HTTP.
 - **Upload progress in the apps.** Uploads work, but the app's native HTTP doesn't report progress, so the bar stays hidden and the button's spinner shows the upload is running.
 - **App Links and Universal Links** need the steps above (signing fingerprints, the Apple team id).

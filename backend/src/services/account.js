@@ -137,7 +137,7 @@ export async function exportAccount(userId) {
     reports,
     recommendations,
     collections,
-    notificationDevices: devices.map(({ endpoint, createdAt }) => ({ pushService: new URL(endpoint).host, addedAt: createdAt })),
+    notificationDevices: devices.map(({ endpoint, createdAt }) => ({ pushService: endpoint.startsWith('fcm:') ? 'Arcella app for Android (Firebase)' : new URL(endpoint).host, addedAt: createdAt })),
   };
 }
 

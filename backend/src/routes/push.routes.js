@@ -25,11 +25,16 @@ const subscriptionSchema = z.object({
   keys: z.object({ p256dh: z.string().min(16).max(200), auth: z.string().min(8).max(100) }),
 });
 
+// A Firebase registration token, as the Android app gets it from Firebase.
+const appToken = z.object({ token: z.string().min(20).max(4096).regex(/^[\w:-]+$/, 'This is not a Firebase token') });
+
 const router = Router();
 
 router.get('/key', ctrl.key);
 router.use(auth);
 router.post('/subscriptions', validate(subscriptionSchema), ctrl.subscribe);
 router.delete('/subscriptions', validate(z.object({ endpoint })), ctrl.unsubscribe);
+router.post('/apps', validate(appToken), ctrl.addApp);
+router.delete('/apps', validate(appToken), ctrl.removeApp);
 
 export default router;

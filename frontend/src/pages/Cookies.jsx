@@ -10,6 +10,8 @@ const STORED = [
   ['arcella_user', 'Essential', 'Shows your profile at once while the app loads', 'Until you log out'],
   ['arcella_storage_choice', 'Essential', 'Remembers your answer to the cookie notice', 'Until you clear site data'],
   ['arcella_splash_seen', 'Essential', 'Shows the opening animation once per visit', 'Until you close the tab'],
+  ['arcella_push_off', 'Essential', 'Keeps message notifications off on this device after you turn them off', 'Until you turn them on again'],
+  ['arcella_app_push_token', 'Essential (Android app)', 'This phone’s notification address, so Arcella can forget it when you turn notifications off or log out', 'Until you turn notifications off or log out'],
   ['Offline cache', 'Essential', 'Loads the app quickly and when you are offline', 'Replaced with each update'],
   ['arcella_theme', 'Preference', 'Remembers light or dark mode', 'Until you change it'],
   ['arcella_install_dismissed', 'Preference', 'Remembers that you closed the "install the app" tip', 'Until you clear site data'],

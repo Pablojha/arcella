@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BellRing } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { readPreference, savePreference } from '../../lib/consent';
+import { isNative } from '../../lib/native';
 import { enablePush, pushState } from '../../lib/push';
 import Button from '../ui/Button';
 
@@ -23,14 +24,14 @@ export default function PushPrompt() {
     if (!dismissedLately()) pushState().then(setState, () => setState('unsupported'));
   }, []);
 
-  if (state !== 'off' || Notification.permission !== 'default') return null;
+  if (state !== 'new') return null;
 
   const turnOn = async () => {
     setBusy(true);
     try {
       const answer = await enablePush();
       if (answer === 'granted') toast.success("Notifications are on. We'll tell you about new messages.");
-      if (answer === 'denied') toast.info('Notifications are blocked. You can allow them for Arcella in your browser settings.');
+      if (answer === 'denied') toast.info(`Notifications are blocked. You can allow them for Arcella in your ${isNative ? 'phone' : 'browser'} settings.`);
       setState(answer);
     } catch {
       toast.error("Couldn't turn on notifications on this device. Please try again.");

@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useBadges } from '../context/BadgeContext';
 import { useSocketEvent } from '../hooks/useSocketEvent';
+import { APP_VISIBILITY, onScreen } from '../lib/native';
 import { clearChatNotifications, PUSH_CHANGED, pushEndpoint, syncPush } from '../lib/push';
 import { socket } from '../lib/realtime';
 import Logo from './brand/Logo';
@@ -71,15 +72,17 @@ export default function MessageAlerts() {
 
   const report = useCallback(async () => {
     const endpoint = await pushEndpoint().catch(() => null);
-    if (socket.connected) socket.emit('presence', { visible: document.visibilityState === 'visible', chat, endpoint });
+    if (socket.connected) socket.emit('presence', { visible: onScreen(), chat, endpoint });
   }, [chat]);
 
   useEffect(() => {
     report();
     document.addEventListener('visibilitychange', report);
+    window.addEventListener(APP_VISIBILITY, report);
     window.addEventListener(PUSH_CHANGED, report);
     return () => {
       document.removeEventListener('visibilitychange', report);
+      window.removeEventListener(APP_VISIBILITY, report);
       window.removeEventListener(PUSH_CHANGED, report);
     };
   }, [report]);
@@ -90,7 +93,7 @@ export default function MessageAlerts() {
   }, [chat]);
 
   useSocketEvent('message:alert', (alert) => {
-    if (pathname === '/messages' || (alert.chat === chat && document.visibilityState === 'visible')) return;
+    if (pathname === '/messages' || (alert.chat === chat && onScreen())) return;
     setBanners((current) => {
       const earlier = current.find((banner) => banner.chat === alert.chat);
       const next = { ...alert, count: (earlier?.count ?? 0) + 1, arrival: ++arrivals };

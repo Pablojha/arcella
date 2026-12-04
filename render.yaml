@@ -49,3 +49,5 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         sync: false
+      - key: FCM_SERVICE_ACCOUNT
+        sync: false

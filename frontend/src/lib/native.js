@@ -11,6 +11,21 @@ export const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
 /** 'android', 'ios' or 'web'. */
 export const platform = window.Capacitor?.getPlatform?.() ?? 'web';
 
+/** Fired when the app comes to the front or goes to the background (NativeApp hears it from the phone). */
+export const APP_VISIBILITY = 'app:visibility';
+let appInFront = true;
+
+/**
+ * Whether the member can see Arcella now. In the apps that is whether the app is in front, which the phone reports
+ * reliably, unlike a paused web view's page visibility; on the website, the page's visibility.
+ */
+export const onScreen = () => (isNative ? appInFront : document.visibilityState === 'visible');
+
+export function setAppInFront(inFront) {
+  appInFront = inFront;
+  window.dispatchEvent(new Event(APP_VISIBILITY));
+}
+
 /** The public address of an Arcella page, even inside the app (whose own address is https://localhost). */
 export const publicUrl = (path) => `${SITE.url}${path.startsWith('/') ? path : `/${path}`}`;
 
@@ -22,13 +37,15 @@ const OWN_HOSTS = new Set([new URL(SITE.url).host, 'www.arcella.in', 'arcella.in
  * `https://www.arcella.in/u/ana?tab=portfolio` and `arcella://u/ana?tab=portfolio` both give `/u/ana?tab=portfolio`.
  */
 export function appPath(href) {
+  // By hand: older Android web views don't split arcella://u/ana into a host and a path. Every leading slash goes, so
+  // the result can't become a //other-site address.
+  if (/^arcella:/i.test(href)) return `/${href.replace(/^arcella:\/*/i, '')}`.replace(/\/+(?=$|[?#])/, '') || '/';
   let url;
   try {
     url = new URL(href);
   } catch {
     return null;
   }
-  if (url.protocol === 'arcella:') return `/${url.host}${url.pathname}`.replace(/\/+$/, '') + url.search + url.hash || '/';
   if (url.protocol === 'https:' && OWN_HOSTS.has(url.host)) return url.pathname + url.search + url.hash;
   return null;
 }

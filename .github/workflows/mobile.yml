@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SIGNED: ${{ secrets.ARCELLA_KEYSTORE_BASE64 != '' }}
+      FIREBASE: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
     defaults:
       run:
         working-directory: frontend
@@ -38,6 +39,11 @@ jobs:
           java-version: 21
           cache: gradle
       - run: npm ci
+      - name: Firebase for message notifications (only when the repository has the GOOGLE_SERVICES_JSON secret)
+        if: env.FIREBASE == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
       - name: Build the app's pages (production API) and copy them into the Android project
         run: npm run build:app && npx cap sync android
       - name: Debug APK
