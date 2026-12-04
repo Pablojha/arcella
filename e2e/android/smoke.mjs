@@ -225,6 +225,47 @@ await check('dark mode follows the phone', async () => {
   await device.shell('cmd uimode night no');
 });
 
+/** The test API's recent sign-in requests (method, path, status) and sign-in service warnings, from its log (E2E_API_LOG). */
+function apiSignInLog() {
+  const file = process.env.E2E_API_LOG;
+  if (!file || !fs.existsSync(file)) return '(no API log)';
+  return fs
+    .readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => /"path":"[^"]*\/(auth|refresh|csrf|me|login|logout)\b|"status":4\d\d|\[auth\].*(WARN|ERROR)/.test(line))
+    .slice(-12)
+    .map((line) => {
+      try {
+        const entry = JSON.parse(line);
+        return `${entry.method} ${entry.path} → ${entry.status}`;
+      } catch {
+        return line.slice(0, 200);
+      }
+    })
+    .join('\n');
+}
+
+// As in production, where the sign-in token lasts 10 minutes: a member who comes back later must stay signed in, the
+// app renewing the session with the refresh cookie (CI shortens the token to E2E_ACCESS_MINUTES to see this).
+const ACCESS_MINUTES = Number(process.env.E2E_ACCESS_MINUTES) || 0;
+if (ACCESS_MINUTES) {
+  await check('the session survives reopening the app after the sign-in token ran out', async () => {
+    await device.shell('input keyevent KEYCODE_HOME');
+    await pause(2000);
+    await device.shell(`am force-stop ${APP}`);
+    await pause(ACCESS_MINUTES * 60_000 + 20_000);
+    page = await launch();
+    const signedIn = await page.getByRole('navigation', { name: 'Main' }).waitFor({ timeout: 60_000 }).then(() => true, () => false);
+    if (!signedIn) {
+      await shot('6-signed-out-after-reopening');
+      const where = await page.evaluate(() => location.pathname).catch(() => '?');
+      const screen = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
+      throw new Error(`asked to sign in again (on ${where}; the screen says: ${screen})\n--- the API's sign-in requests ---\n${apiSignInLog()}`);
+    }
+    results.push(`ℹ sign-in requests on reopening: ${apiSignInLog().split('\n').slice(-3).join(' · ')}`);
+  });
+}
+
 fs.writeFileSync(new URL('results.txt', OUT), `${results.join('\n')}\n`);
 await device.close();
 const failed = results.filter((line) => line.startsWith('✗'));

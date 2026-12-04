@@ -87,15 +87,22 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - name: Start a test API (one-time codes come back in responses)
+      # As in production, sign-in goes through the auth service inside the API. Its sign-in token lasts 1 minute here
+      # (10 in production), so the checks see the app renew the session with the refresh cookie.
+      - name: Start a test API with the auth service inside it (one-time codes come back in responses)
         working-directory: backend
         env:
+          AUTH_SERVICE_EMBEDDED: 'true'
+          JWT_ACCESS_MINUTES: '1'
+          PWNED_PASSWORD_CHECK: 'false'
+          LOG_REQUESTS: '1'
           MONGODB_URI: mongodb://localhost:27017/arcella_android
           CLIENT_URL: http://localhost:4173
           AUTH_RATE_LIMIT: '1000'
           GITHUB_REPO: ''
         run: |
           npm ci
+          test -x bin/arcella-auth
           nohup npm start > ../api.log 2>&1 &
       - name: Build the debug app against that API (the emulator reaches this machine at 10.0.2.2)
         working-directory: frontend
@@ -109,7 +116,10 @@ jobs:
       - name: Install the test tools
         working-directory: e2e
         run: npm ci
-      - run: npx --yes wait-on@8 --timeout 90000 http://localhost:5000/api/health
+      - name: Wait for the test API
+        run: |
+          npx --yes wait-on@8 --timeout 180000 http://localhost:5000/api/health
+          grep -q "Sign-in: auth service" api.log || { echo "The API did not start the auth service:"; cat api.log; exit 1; }
       - name: Let the emulator use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -117,6 +127,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run the checks on an Android 14 phone (Pixel 6 size)
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          E2E_ACCESS_MINUTES: '1'
+          E2E_API_LOG: ${{ github.workspace }}/api.log
         with:
           api-level: 34
           arch: x86_64

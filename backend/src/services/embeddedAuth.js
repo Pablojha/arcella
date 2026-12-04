@@ -19,7 +19,9 @@ const READY_TIMEOUT_MS = Number(process.env.AUTH_SERVICE_READY_TIMEOUT_MS) || 90
 const HEALTHY_AFTER_MS = 5 * 60_000;
 const MAX_WAIT_MS = 30_000;
 // Passed on as they are: the system basics, and Google's addresses when a test points them at a stand-in.
-const PASSED_THROUGH = ['PATH', 'HOME', 'TZ', 'LANG', 'SYSTEMROOT', 'TEMP', 'TMP', 'GOOGLE_AUTHORIZATION_URI', 'GOOGLE_TOKEN_URI', 'GOOGLE_JWKS_URI', 'GOOGLE_ISSUERS'];
+// Token lifetimes too (JWT_ACCESS_MINUTES, REFRESH_DAYS): unset in production, so the service's defaults apply; the
+// Android test shortens the access token to see the app renew it.
+const PASSED_THROUGH = ['PATH', 'HOME', 'TZ', 'LANG', 'SYSTEMROOT', 'TEMP', 'TMP', 'GOOGLE_AUTHORIZATION_URI', 'GOOGLE_TOKEN_URI', 'GOOGLE_JWKS_URI', 'GOOGLE_ISSUERS', 'JWT_ACCESS_MINUTES', 'REFRESH_DAYS'];
 
 let child = null;
 let secrets = null;
