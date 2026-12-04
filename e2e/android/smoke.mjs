@@ -18,13 +18,35 @@ const APK = process.argv[2];
 const OUT = new URL('./output/', import.meta.url);
 fs.mkdirSync(OUT, { recursive: true });
 
+let device;
 const results = [];
+
+/** The phone's recent log: all of it into output/logcat.txt, and the app's own lines (web view console, crashes) returned. */
+async function phoneLog() {
+  if (!device) return '';
+  const log = (await device.shell('logcat -d -t 1500').catch(() => Buffer.from(''))).toString();
+  fs.writeFileSync(new URL('logcat.txt', OUT), log);
+  return log
+    .split('\n')
+    .filter((line) => /Capacitor|chromium|Console|AndroidRuntime|FATAL|in\.arcella\.app/.test(line))
+    .slice(-12)
+    .join('\n');
+}
+
+/** On GitHub, a failure is also an annotation on the run, which anyone can read without signing in or downloading. */
+function annotate(title, message) {
+  if (!process.env.GITHUB_ACTIONS) return;
+  const text = message.replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A');
+  console.log(`::error title=${title.replace(/[,:\n]/g, ' ')}::${text}`);
+}
+
 async function check(name, run) {
   try {
     await run();
     results.push(`✓ ${name}`);
   } catch (error) {
     results.push(`✗ ${name}: ${error.message.split('\n')[0]}`);
+    annotate(`Android: ${name}`, `${error.message.split('\n').slice(0, 8).join('\n')}\n--- phone log ---\n${await phoneLog()}`);
   }
   console.log(results.at(-1));
 }
@@ -32,7 +54,13 @@ const expect = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
-const [device] = await android.devices();
+process.on('uncaughtException', async (error) => {
+  console.error(error);
+  annotate('Android smoke test stopped', `${error.stack ?? error.message}\n--- phone log ---\n${await phoneLog()}`);
+  process.exit(1);
+});
+
+[device] = await android.devices();
 if (!device) throw new Error('No Android device or emulator attached (adb devices)');
 console.log(`Device: ${device.model()} (serial ${device.serial()})`);
 if (APK) await device.installApk(fs.readFileSync(APK));
@@ -127,4 +155,5 @@ fs.writeFileSync(new URL('results.txt', OUT), `${results.join('\n')}\n`);
 await device.close();
 const failed = results.filter((line) => line.startsWith('✗'));
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Android app checks (${results.length - failed.length}/${results.length} passed)::${results.join('%0A')}`);
 process.exit(failed.length ? 1 : 0);
