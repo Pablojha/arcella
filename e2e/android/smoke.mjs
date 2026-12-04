@@ -26,11 +26,11 @@ async function phoneLog() {
   if (!device) return '';
   const log = (await device.shell('logcat -d -t 1500').catch(() => Buffer.from(''))).toString();
   fs.writeFileSync(new URL('logcat.txt', OUT), log);
-  return log
-    .split('\n')
-    .filter((line) => /Capacitor|chromium|Console|AndroidRuntime|FATAL|in\.arcella\.app/.test(line))
-    .slice(-12)
-    .join('\n');
+  // The system's event log says why the app's screen paused, finished or moved back (e.g. wm_finish_activity …, reason).
+  const events = (await device.shell('logcat -d -b events -t 400').catch(() => Buffer.from(''))).toString();
+  fs.writeFileSync(new URL('events.txt', OUT), events);
+  const app = (text, pattern, count) => text.split('\n').filter((line) => pattern.test(line)).slice(-count).join('\n');
+  return `${app(log, /Capacitor|chromium|Console|AndroidRuntime|FATAL|in\.arcella\.app/, 10)}\n--- app events ---\n${app(events, /in\.arcella\.app/, 10)}`;
 }
 
 /** On GitHub, a failure is also an annotation on the run, which anyone can read without signing in or downloading. */
@@ -79,7 +79,9 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What is in front on the phone: the focused window, whether the on-screen keyboard is up, and whether the page shows. */
 async function phoneState() {
-  const focus = (await device.shell('dumpsys window | grep -m1 mCurrentFocus').catch(() => Buffer.from(''))).toString().trim().replace(/^mCurrentFocus=/, '').replace(/^null$/, '');
+  // The last mCurrentFocus line: `dumpsys window` starts with a snapshot from the last "isn't responding" event, whose
+  // old focus line comes first; the live one comes later.
+  const focus = (await device.shell('dumpsys window 2>/dev/null | grep mCurrentFocus | tail -n 1').catch(() => Buffer.from(''))).toString().trim().replace(/^mCurrentFocus=/, '').replace(/^null$/, '');
   const keyboard = /mInputShown=true/.test((await device.shell('dumpsys input_method | grep mInputShown').catch(() => Buffer.from(''))).toString());
   const visibility = await page.evaluate(() => document.visibilityState).catch((error) => `unknown (${error.message.split('\n')[0]})`);
   return { focus, keyboard, visibility, inApp: focus.includes(APP) };
@@ -112,8 +114,15 @@ async function pressBack() {
 
 /** Back to the app in front with nothing open over the page, so one failed check doesn't fail the ones after it. */
 async function settle() {
-  const state = await phoneState();
-  if (!state.inApp || state.visibility !== 'visible') page = await launch();
+  let state = await phoneState();
+  for (let waited = 0; !state.inApp && waited < 5000; waited += 500) {
+    await pause(500);
+    state = await phoneState();
+  }
+  if (!state.inApp || state.visibility !== 'visible') {
+    results.push(`ℹ the app wasn't in front before this check (${describe(state)}); opened it again`);
+    page = await launch();
+  }
   const dialog = page.getByRole('dialog').first();
   if (!(await dialog.count())) return;
   await dialog.getByRole('button', { name: 'Close' }).dispatchEvent('click').catch(() => {});
@@ -222,5 +231,5 @@ const failed = results.filter((line) => line.startsWith('✗'));
 const passed = results.filter((line) => line.startsWith('✓'));
 const score = `${passed.length}/${passed.length + failed.length}`;
 console.log(`\n${score} checks passed`);
-if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Android app checks (${score} passed)::${results.join('%0A')}`);
+if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Android app checks (${score} passed)::${results.map((line) => line.replace(/%/g, '%25').replace(/\r?\n/g, ' ')).join('%0A')}`);
 process.exit(failed.length ? 1 : 0);
