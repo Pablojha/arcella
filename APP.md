@@ -146,6 +146,12 @@ Until then, those links open in the browser as before. `arcella://` links always
 The app gets message notifications through Firebase Cloud Messaging, which is free (the Spark plan is enough). It
 stays off until both of these are done; until then, Settings says notifications aren't available in this version.
 
+**Current setup.** The Firebase project is `arcella-in`, and its Android app's `google-services.json` is committed,
+so every app build has notifications on. The API's key belongs to a service account, `arcella-push@arcella-in.iam.gserviceaccount.com`,
+whose only role is Firebase Cloud Messaging API Admin: it can send notifications and nothing else. Its key was made
+on 4 December 2026 and kept outside the repository. What's left is step 2's last part (put the key on Render as
+FCM_SERVICE_ACCOUNT) once this code is on `main`.
+
 1. In the [Firebase console](https://console.firebase.google.com), create a project and add an Android app with the
    package name `in.arcella.app`. Download its `google-services.json`.
    - For your own builds, put it at `frontend/android/app/google-services.json`.

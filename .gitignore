@@ -32,3 +32,8 @@ Thumbs.db
 *.p8
 *.mobileprovision
 keystore.properties
+
+# Google service account keys (the API's Firebase key, FCM_SERVICE_ACCOUNT, lives on Render only). The app's
+# google-services.json is not one of these and is committed: its key is public in every APK.
+*service-account*.json
+*-adminsdk-*.json
