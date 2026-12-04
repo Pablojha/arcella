@@ -8,6 +8,9 @@ const MULTER_MESSAGES = {
   LIMIT_UNEXPECTED_FILE: 'Too many files selected',
 };
 
+// 'csrf': the request's CSRF token is stale; the app fetches the current one and tries once more.
+const PUBLIC_CODES = new Set(['csrf']);
+
 export const notFound = (req, res) => res.status(404).json({ message: 'Route not found' });
 
 export function errorHandler(err, req, res, next) {
@@ -23,5 +26,6 @@ export function errorHandler(err, req, res, next) {
     if (env.isProd) message = 'Something went wrong on our side. Please try again.';
   }
   if (res.headersSent) return next(err);
-  res.status(status).json({ message });
+  // A few deliberate answers carry a short code the app acts on; only these, so no other detail leaks out.
+  res.status(status).json(err instanceof ApiError && PUBLIC_CODES.has(err.code) ? { message, code: err.code } : { message });
 }

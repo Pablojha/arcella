@@ -1731,7 +1731,9 @@ test('keeps sessions in HttpOnly cookies, refuses changes without the CSRF heade
   await call('GET', '/auth/me', { token: session });
   const post = (headers) => fetch(`${base}/posts`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ text: 'Forged' }) });
   assert.equal((await post({ Cookie: `${csrfCookie}; ${session}` })).status, 403);
-  assert.equal((await post({ Cookie: `${csrfCookie}; ${session}`, 'X-CSRF-Token': 'guessed-token-0123456789abcdefghijkl' })).status, 403);
+  const guessed = await post({ Cookie: `${csrfCookie}; ${session}`, 'X-CSRF-Token': 'guessed-token-0123456789abcdefghijkl' });
+  // The code tells the app to fetch the current token and retry; nothing else about the check is given away.
+  assert.deepEqual([guessed.status, await guessed.json()], [403, { message: 'This page is out of date. Please reload it and try again.', code: 'csrf' }]);
   assert.equal((await post({ Cookie: `${csrfCookie}; ${session}`, 'X-CSRF-Token': CSRF })).status, 201);
   // A fresh browser gets a CSRF cookie from its first read.
   const fresh = await fetch(`${base}/auth/csrf`);

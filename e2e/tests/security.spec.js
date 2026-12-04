@@ -49,6 +49,39 @@ test('a member turns on two-factor sign-in, signs in with a recovery code and si
   await expect(security.getByText(/On: signing in asks for a code/)).toBeVisible();
 });
 
+test('a session renewal that fails for a moment, or a stale CSRF token, does not sign the member out', async ({ page }) => {
+  const member = await newMember('Steady Session');
+  await prepare(page, member);
+  // The sign-in token has run out, and renewing it fails for a moment (the server waking up, sign-in busy): the member
+  // stays signed in, as only the API saying the session is over may sign them out.
+  await page.context().clearCookies({ name: 'arcella_at' });
+  let refreshes = 0;
+  await page.route('**/api/auth/refresh', (route) => {
+    refreshes += 1;
+    return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Sign-in is unavailable for a moment. Please try again shortly.' }) });
+  });
+  await page.goto('/more');
+  await expect.poll(() => refreshes).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => localStorage.getItem('arcella_user'))).not.toBeNull();
+  await expect(page).toHaveURL(/\/more$/);
+  await page.unroute('**/api/auth/refresh');
+
+  // A request whose CSRF token is stale is answered with code 'csrf'; the app fetches the current token and retries.
+  await prepare(page, member);
+  let tampered = false;
+  await page.route('**/api/auth/logout', (route) => {
+    if (tampered) return route.continue();
+    tampered = true;
+    return route.continue({ headers: { ...route.request().headers(), 'x-csrf-token': 'stale-token' } });
+  });
+  await page.goto('/more');
+  const loggedOut = page.waitForResponse((response) => response.url().endsWith('/auth/logout') && response.ok());
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await loggedOut;
+  expect(tampered).toBe(true);
+});
+
 test('logging out ends the session on the server, not just in the browser', async ({ page }) => {
   const member = await newMember('Logout Member');
   await prepare(page, member);

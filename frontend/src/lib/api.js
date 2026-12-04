@@ -45,19 +45,21 @@ const readCsrf = () => {
   const cookie = document.cookie.split('; ').find((entry) => entry.startsWith('arcella_csrf='))?.slice('arcella_csrf='.length);
   return cookie ? decodeURIComponent(cookie) : csrfToken;
 };
+/** The API's current CSRF token (it also sets the cookie when there was none); null when it can't be reached. */
+const fetchCsrf = () =>
+  axios
+    .get(`${API_URL}/api/auth/csrf`, { withCredentials: true })
+    .then(({ data }) => (csrfToken = data?.token ?? null))
+    .catch(() => null);
 
 api.interceptors.request.use(async (config) => {
   if (UNSAFE.has(config.method)) {
-    // A fresh browser gets its CSRF cookie from one read first.
-    if (!readCsrf()) {
-      await axios
-        .get(`${API_URL}/api/auth/csrf`, { withCredentials: true })
-        .then(({ data }) => {
-          csrfToken = data?.token ?? null;
-        })
-        .catch(() => {});
+    // A fresh browser gets its CSRF cookie from one read first. A retry after a stale token sends the API's own answer.
+    if (config.csrfRetried) config.headers['X-CSRF-Token'] = csrfToken ?? '';
+    else {
+      if (!readCsrf()) await fetchCsrf();
+      config.headers['X-CSRF-Token'] = readCsrf() ?? '';
     }
-    config.headers['X-CSRF-Token'] = readCsrf() ?? '';
   }
   config.slowTimer = setTimeout(flagSlow, SLOW_MS);
   return config;
@@ -81,6 +83,10 @@ api.interceptors.response.use(
   async (error) => {
     const { config } = error;
     clearTimeout(config?.slowTimer);
+    // A stale CSRF token (the API's cookie changed under the page): fetch the current one and try once more.
+    if (error.response?.status === 403 && error.response.data?.code === 'csrf' && config && !config.csrfRetried) {
+      if (await fetchCsrf()) return api({ ...config, csrfRetried: true });
+    }
     // An expired access token is renewed with the refresh cookie once, and the request tried again.
     if (error.response?.status === 401 && config && !config.retried && !NO_REFRESH.test(config.url)) {
       try {
@@ -89,6 +95,10 @@ api.interceptors.response.use(
       } catch (failure) {
         // Another tab was refreshing at the same moment; its new cookies are shared, so just try again.
         if (failure.status === 409) return wait(1000).then(() => api({ ...config, retried: true }));
+        // Only the API saying the session is over signs the member out. A refresh that didn't get through (no
+        // network yet, the server waking up, sign-in busy for a moment) keeps them signed in; the request fails with
+        // that reason, and the next one tries the refresh again.
+        if (failure.status !== 401) return Promise.reject(failure);
         window.dispatchEvent(new Event('auth:expired'));
       }
     }

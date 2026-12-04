@@ -13,12 +13,14 @@ import { ApiError } from '../utils/errors.js';
  *   else can call the service and a captured call can't be replayed or altered.
  * - Calls go over HTTPS in production. With AUTH_SERVICE_CA set, only that certificate is trusted, so the service can
  *   use its own certificate without a domain name.
- * - Calls time out after 5 seconds. If the service is down or answers something unexpected, members get a plain
- *   "try again" and the details go to the log only.
+ * - Calls time out after 20 seconds. If the service is down or answers something unexpected, members get a plain
+ *   "try again" and the details go to the log only. Not less: on a small server that has just woken up, the first
+ *   calls can take several seconds, and giving up on a refresh the service then completes would leave the member
+ *   holding a refresh token that is already used (which ends their session as a suspected copy).
  * - Access tokens are checked here with the service's public key (fetched once, and again for a new key id), so
  *   ordinary requests never call the service.
  */
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = Number(process.env.AUTH_SERVICE_TIMEOUT_MS) || 20_000;
 const UNAVAILABLE = 'Sign-in is unavailable for a moment. Please try again shortly.';
 const pinned = env.authServiceCa ? new https.Agent({ ca: env.authServiceCa, keepAlive: true }) : undefined;
 

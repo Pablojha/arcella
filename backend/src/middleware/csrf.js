@@ -23,7 +23,8 @@ export function csrf(req, res, next) {
   if (SAFE.has(req.method)) return next();
   const sent = req.get('x-csrf-token') ?? '';
   if (sent.length !== token.length || !crypto.timingSafeEqual(Buffer.from(sent), Buffer.from(token))) {
-    throw new ApiError(403, 'This page is out of date. Please reload it and try again.');
+    // The code lets the app fetch the current token and try once more instead of showing this.
+    throw Object.assign(new ApiError(403, 'This page is out of date. Please reload it and try again.'), { code: 'csrf' });
   }
   next();
 }

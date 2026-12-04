@@ -63,6 +63,8 @@ Object.assign(process.env, {
   CLIENT_URL: 'http://localhost:5173',
   AUTH_SERVICE_URL: `http://127.0.0.1:${standIn.address().port}`,
   INTERNAL_AUTH_SECRET: SECRET,
+  // Shorter than the stand-in's 'slow' answer (6 s), so giving up on a slow service is tested without a long wait.
+  AUTH_SERVICE_TIMEOUT_MS: '3000',
   GOOGLE_SIGN_IN: 'true',
   RESEND_API_KEY: '',
   SMTP_HOST: '',
