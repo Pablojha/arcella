@@ -75,6 +75,46 @@ async function launch(data) {
   return page;
 }
 const shot = (name) => device.screenshot({ path: fileURLToPath(new URL(`${name}.png`, OUT)) });
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** What is in front on the phone: the focused window, whether the on-screen keyboard is up, and whether the page shows. */
+async function phoneState() {
+  const focus = (await device.shell('dumpsys window | grep -m1 mCurrentFocus').catch(() => Buffer.from(''))).toString().trim().replace(/^mCurrentFocus=/, '');
+  const keyboard = /mInputShown=true/.test((await device.shell('dumpsys input_method | grep mInputShown').catch(() => Buffer.from(''))).toString());
+  const visibility = await page.evaluate(() => document.visibilityState).catch((error) => `unknown (${error.message.split('\n')[0]})`);
+  return { focus, keyboard, visibility, inApp: focus.includes(APP) };
+}
+const describe = (state) => `in front: ${state.focus || 'unknown'}; keyboard ${state.keyboard ? 'up' : 'down'}; page ${state.visibility}`;
+
+/**
+ * Presses the phone's back button for the app. A system pop-up (CI emulators sometimes show "System UI isn't
+ * responding") or the on-screen keyboard takes that press instead, as on any phone, so they are cleared first and noted.
+ */
+async function pressBack() {
+  let state = await phoneState();
+  if (!state.inApp) {
+    results.push(`ℹ a system window was in front (${state.focus || 'unknown'}); closed it before pressing back`);
+    await device.shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS').catch(() => {});
+    await pause(1000);
+    state = await phoneState();
+  }
+  if (state.keyboard) {
+    results.push('ℹ the keyboard was up; hid it before pressing back');
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await pause(500);
+  }
+  await device.shell('input keyevent KEYCODE_BACK');
+}
+
+/** Back to the app in front with nothing open over the page, so one failed check doesn't fail the ones after it. */
+async function settle() {
+  const state = await phoneState();
+  if (!state.inApp || state.visibility !== 'visible') page = await launch();
+  const dialog = page.getByRole('dialog').first();
+  if (!(await dialog.count())) return;
+  await dialog.getByRole('button', { name: 'Close' }).dispatchEvent('click').catch(() => {});
+  await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+}
 
 await device.shell(`pm clear ${APP}`);
 let page = await launch();
@@ -118,18 +158,25 @@ await check('the back button closes a sheet before leaving the page', async () =
   // Clicked by event: Playwright's own click hangs on this floating button in the emulator's web view while scrolling
   // it into view, and this check is about the back button.
   await page.getByRole('button', { name: 'Create a post' }).dispatchEvent('click');
-  await page.getByRole('dialog', { name: 'Create a post' }).waitFor();
+  const sheet = page.getByRole('dialog', { name: 'Create a post' });
+  await sheet.waitFor();
   await shot('3-sheet');
-  await device.shell('input keyevent KEYCODE_BACK');
-  await page.getByRole('dialog', { name: 'Create a post' }).waitFor({ state: 'detached', timeout: 10_000 });
+  await pressBack();
+  if (!(await sheet.waitFor({ state: 'detached', timeout: 10_000 }).then(() => true, () => false))) {
+    await shot('3-sheet-still-open');
+    throw new Error(`the sheet was still open 10 s after back (${describe(await phoneState())})`);
+  }
   expect((await page.evaluate(() => location.pathname)) === '/', 'left the page instead of closing the sheet');
 });
 
 await check('the back button goes back a page', async () => {
+  await settle();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'More' }).click();
   await page.waitForURL('**/more');
-  await device.shell('input keyevent KEYCODE_BACK');
-  await page.waitForURL((url) => url.pathname === '/', { timeout: 10_000 });
+  await pressBack();
+  await page.waitForURL((url) => url.pathname === '/', { timeout: 10_000 }).catch(async (error) => {
+    throw new Error(`${error.message.split('\n')[0]} (${describe(await phoneState())})`);
+  });
 });
 
 await check('arcella:// links open the page inside the app', async () => {
