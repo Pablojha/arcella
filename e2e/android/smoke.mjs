@@ -79,24 +79,28 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What is in front on the phone: the focused window, whether the on-screen keyboard is up, and whether the page shows. */
 async function phoneState() {
-  const focus = (await device.shell('dumpsys window | grep -m1 mCurrentFocus').catch(() => Buffer.from(''))).toString().trim().replace(/^mCurrentFocus=/, '');
+  const focus = (await device.shell('dumpsys window | grep -m1 mCurrentFocus').catch(() => Buffer.from(''))).toString().trim().replace(/^mCurrentFocus=/, '').replace(/^null$/, '');
   const keyboard = /mInputShown=true/.test((await device.shell('dumpsys input_method | grep mInputShown').catch(() => Buffer.from(''))).toString());
   const visibility = await page.evaluate(() => document.visibilityState).catch((error) => `unknown (${error.message.split('\n')[0]})`);
   return { focus, keyboard, visibility, inApp: focus.includes(APP) };
 }
-const describe = (state) => `in front: ${state.focus || 'unknown'}; keyboard ${state.keyboard ? 'up' : 'down'}; page ${state.visibility}`;
+const describe = (state) => `in front: ${state.focus || 'no window'}; keyboard ${state.keyboard ? 'up' : 'down'}; page ${state.visibility}`;
 
 /**
- * Presses the phone's back button for the app. A system pop-up (CI emulators sometimes show "System UI isn't
- * responding") or the on-screen keyboard takes that press instead, as on any phone, so they are cleared first and noted.
+ * Presses the phone's back button for the app. The press goes to whichever window has focus, so it waits until that is
+ * the app: for a moment no window may have focus, and CI emulators sometimes put up a system pop-up ("System UI isn't
+ * responding"), which is closed. The on-screen keyboard would also take the press, as on any phone, so it is hidden.
  */
 async function pressBack() {
   let state = await phoneState();
   if (!state.inApp) {
-    results.push(`ℹ a system window was in front (${state.focus || 'unknown'}); closed it before pressing back`);
-    await device.shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS').catch(() => {});
-    await pause(1000);
-    state = await phoneState();
+    const before = state.focus;
+    for (let waited = 0; !state.inApp && waited < 8000; waited += 500) {
+      if (state.focus) await device.shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS').catch(() => {});
+      await pause(500);
+      state = await phoneState();
+    }
+    results.push(`ℹ before pressing back, ${before ? `a system window was in front (${before}) and was closed` : 'no window had focus for a moment; waited for the app'}${state.inApp ? '' : `, but the app still wasn't in front (${describe(state)})`}`);
   }
   if (state.keyboard) {
     results.push('ℹ the keyboard was up; hid it before pressing back');
