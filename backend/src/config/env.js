@@ -34,6 +34,7 @@ export const env = {
   jwtSecret: e.JWT_SECRET || 'dev-only-secret',
   jwtExpires: e.JWT_EXPIRES || '30d',
   authRateLimit: Number(e.AUTH_RATE_LIMIT) || 30,
+  refreshRateLimit: Number(e.REFRESH_RATE_LIMIT) || 600,
   clientUrls: [...clientUrls, 'capacitor://localhost', 'https://localhost'],
   uploadDir: e.UPLOAD_DIR,
   adminEmails: list(e.ADMIN_EMAIL).map((email) => email.toLowerCase()),

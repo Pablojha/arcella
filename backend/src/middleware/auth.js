@@ -58,7 +58,10 @@ export async function userFromToken(token, purpose) {
   try {
     // Cookies and tickets arrive sealed (services/sealed.js); a changed one opens to nothing and is refused.
     payload = await verifySession(unseal(token) ?? '', purpose);
-  } catch {
+  } catch (error) {
+    // The auth service couldn't be asked for its keys (it is still starting or restarting). That says nothing about
+    // the session, so the request fails with "try again shortly" and the member stays signed in.
+    if (error instanceof ApiError && error.status === 503) throw error;
     throw new ApiError(401, 'Your session has expired, please log in again');
   }
   const [user, device] = await Promise.all([User.findById(payload.id).select('+blocked'), payload.sid && Device.findOne({ _id: payload.sid, user: payload.id }).select('lastSeenAt').lean()]);

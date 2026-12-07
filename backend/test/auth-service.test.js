@@ -127,6 +127,15 @@ test('forwards sign-in to the auth service, signed, and turns its session into H
   assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
 });
 
+// Before any other test has fetched the service's keys, so this request has to ask for them.
+test('a service that can’t give its keys (starting or restarting) answers “try again”, never “signed out”', async () => {
+  behaviour = { 'GET /internal/auth/keys': 'broken' };
+  const reply = await call('GET', '/auth/me', { cookie: `arcella_at=${accessToken()}` });
+  behaviour = {};
+  assert.deepEqual([reply.status, reply.body.message], [503, 'Sign-in is unavailable for a moment. Please try again shortly.']);
+  assert.equal(reply.cookies.some((line) => /^arcella_(at|rt)=;/.test(line)), false, 'the session cookies are kept');
+});
+
 test('checks access tokens with the service’s public key: wrong key, audience or expiry is refused', async () => {
   await call('GET', '/auth/me', { cookie: `arcella_at=${accessToken()}` }).then((reply) => assert.equal(reply.status, 200));
   const forgedOrNotSessions = [
@@ -157,6 +166,19 @@ test('refreshes with the refresh cookie, and signs the browser out when the serv
   assert.equal(refused.status, 401);
   assert.ok(refused.cookies.some((line) => line.startsWith('arcella_at=;')), 'cookies cleared');
   assert.equal((await call('POST', '/auth/refresh', { cookie: 'arcella_rt=refresh-1', csrf: false })).status, 403, 'CSRF still applies');
+  // A service that can't answer right now (an update starting) leaves the session alone.
+  behaviour = { 'POST /internal/auth/refresh': 'broken' };
+  const busy = await call('POST', '/auth/refresh', { cookie: 'arcella_rt=refresh-1' });
+  behaviour = {};
+  assert.equal(busy.status, 503);
+  assert.equal(busy.cookies.some((line) => /^arcella_(at|rt)=;/.test(line)), false, 'the session cookies are kept');
+});
+
+test('session renewals have their own, higher limit, so a campus renewing at once can still sign in', async () => {
+  // More renewals from one address than the sign-in limit (30 per 15 minutes here) allows attempts.
+  for (let i = 0; i < 35; i += 1) assert.equal((await call('POST', '/auth/refresh', { cookie: 'arcella_rt=unknown-token' })).status, 401);
+  const login = await call('POST', '/auth/login', { body: { identifier: 'remote@test.arcella', password: 'Right-Password-1' } });
+  assert.equal(login.status, 200, 'sign-in attempts are counted apart from renewals');
 });
 
 test('fails safely when the service is slow, broken, unreadable or rejects Node’s signature', async () => {

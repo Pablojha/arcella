@@ -12,8 +12,8 @@ import { startEmbeddedAuth } from './services/embeddedAuth.js';
 import { startRealtime } from './services/realtime.js';
 
 // In production the Spring Boot auth service runs beside the API (services/embeddedAuth.js); it starts while the API
-// prepares its own database, and requests are served only once it is ready (or the API has fallen back to its own
-// sign-in).
+// prepares its own database, and requests are served once it is ready, after 90 seconds even if it is still starting
+// (members stay signed in meanwhile), or at once if it can't run and the API uses its own sign-in.
 const authStarting = env.authServiceEmbedded ? startEmbeddedAuth() : Promise.resolve(false);
 
 await mongoose.connect(env.mongoUri);

@@ -7,6 +7,14 @@ const limiter = (limit, minutes, message, options = {}) =>
 /** Sign-up, sign-in and code checks per IP: 30 per 15 minutes unless AUTH_RATE_LIMIT says otherwise (tests). */
 export const authLimiter = limiter(env.authRateLimit, 15, 'Too many attempts. Please wait a few minutes and try again.');
 
+/**
+ * Session renewals per IP: 600 per 15 minutes unless REFRESH_RATE_LIMIT says otherwise. Kept apart from sign-in
+ * attempts and much higher: every open app renews its session every few minutes, all of them at once after an update,
+ * and a whole campus can share one address. A renewal needs a refresh token (256 random bits) that can't be guessed,
+ * so this limit only stops floods.
+ */
+export const refreshLimiter = limiter(env.refreshRateLimit, 15, 'Too many attempts. Please wait a few minutes and try again.');
+
 /** These run after `auth`, so limits apply per account rather than per (shared campus) IP. */
 const perAccount = { keyGenerator: (req) => String(req.user._id) };
 

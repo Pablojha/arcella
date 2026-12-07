@@ -4,7 +4,7 @@ import * as local from '../controllers/auth.controller.js';
 import * as remote from '../controllers/authRemote.controller.js';
 import { env } from '../config/env.js';
 import { auth, optionalAuth, signSocketTicket } from '../middleware/auth.js';
-import { authLimiter } from '../middleware/rateLimit.js';
+import { authLimiter, refreshLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { email, required, z } from '../utils/zod.js';
 
@@ -53,7 +53,7 @@ router.post('/verify-email', authLimiter, validate(verifySchema), ctrl.verifyEma
 router.post('/resend-code', authLimiter, validate(z.object({ email })), ctrl.resendSignupCode);
 router.post('/forgot', authLimiter, validate(z.object({ email })), ctrl.forgotPassword);
 router.post('/reset', authLimiter, validate(resetSchema), ctrl.resetPassword);
-router.post('/refresh', authLimiter, ctrl.refresh);
+router.post('/refresh', refreshLimiter, ctrl.refresh);
 router.get('/me', auth, local.me);
 router.get('/socket-ticket', auth, (req, res) => res.json({ ticket: signSocketTicket(req.user, req.user.$locals.device) }));
 router.patch('/password', auth, authLimiter, validate(changeSchema), ctrl.changePassword);

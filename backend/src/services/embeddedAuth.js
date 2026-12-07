@@ -12,10 +12,15 @@ import { env } from '../config/env.js';
  * - It gets only the settings it needs, never the API's own secrets (JWT_SECRET, Cloudinary keys and so on).
  * - Its shared secret and token-signing key are made fresh at each start and kept in memory. After a restart, members'
  *   10-minute access tokens stop working and are renewed at once from their refresh tokens, which live in the database.
- * - If it stops, it is started again, waiting longer after each failure. If it can't start at all, the API keeps
- *   Node's own sign-in, so members can always sign in.
+ * - If it stops, it is started again, waiting longer after each failure.
+ * - If it can't run at all (missing, not executable), the API uses Node's own sign-in, so members can always sign in.
+ * - If it is only slow to start, the API starts serving after 90 seconds with the service still in charge. Switching to
+ *   Node's sign-in then would sign out every member, because their sessions belong to the service. Until it is ready,
+ *   sign-in steps answer "try again shortly" and members stay signed in. Only a service still not ready after 10
+ *   minutes is given up on, as a last resort, so members can at least sign in again.
  */
 const READY_TIMEOUT_MS = Number(process.env.AUTH_SERVICE_READY_TIMEOUT_MS) || 90_000;
+const GIVE_UP_MS = Number(process.env.AUTH_SERVICE_GIVE_UP_MS) || 10 * 60_000;
 const HEALTHY_AFTER_MS = 5 * 60_000;
 const MAX_WAIT_MS = 30_000;
 // Passed on as they are: the system basics, and Google's addresses when a test points them at a stand-in.
@@ -75,25 +80,30 @@ function settings() {
 function command() {
   const options = [`-Xmx${process.env.AUTH_SERVICE_HEAP || '160m'}`, '-Djava.net.preferIPv4Stack=true'];
   if (env.authServiceBinary.endsWith('.jar')) return ['java', ['-Xss512k', '-XX:+UseSerialGC', ...options, '-jar', env.authServiceBinary]];
+  // A Node stand-in, as in the tests.
+  if (env.authServiceBinary.endsWith('.mjs')) return [process.execPath, [env.authServiceBinary]];
   return [env.authServiceBinary, options];
 }
 
 function launch() {
   const [file, args] = command();
   const started = Date.now();
-  child = spawn(file, args, { env: settings(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-  for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (line) => console.log(`[auth] ${line}`));
+  const proc = spawn(file, args, { env: settings(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  child = proc;
+  for (const stream of [proc.stdout, proc.stderr]) readline.createInterface({ input: stream }).on('line', (line) => console.log(`[auth] ${line}`));
 
-  child.on('error', (error) => {
+  proc.on('error', (error) => {
     log('error', 'could not start the auth service', { error: error.code ?? error.message });
     // It couldn't be run at all (missing, not executable, wrong system), so trying again won't help.
-    if (!child?.pid) {
+    if (!proc.pid) {
       cannotRun = true;
-      child = null;
+      if (child === proc) child = null;
     }
   });
 
-  child.on('exit', (code, signal) => {
+  proc.on('exit', (code, signal) => {
+    // One that was stopped on purpose is no longer `child`, and is never restarted, even if a new start has begun.
+    if (child !== proc) return;
     child = null;
     if (stopping || cannotRun) return;
     // A run that lasted a while starts the waiting over; repeated quick failures wait longer each time.
@@ -105,10 +115,10 @@ function launch() {
   });
 }
 
-/** True once the service's readiness check passes (its database is reachable); false if it can't run or takes too long. */
-async function ready() {
-  const until = Date.now() + READY_TIMEOUT_MS;
-  while (Date.now() < until && !cannotRun) {
+/** True once the service's readiness check passes (its database is reachable); false if it can't run, is stopped or takes longer than `ms`. */
+async function ready(ms) {
+  const until = Date.now() + ms;
+  while (Date.now() < until && !cannotRun && !stopping) {
     try {
       const response = await fetch(`${env.authServiceUrl}/actuator/health/readiness`, { signal: AbortSignal.timeout(2000) });
       if (response.ok && (await response.json()).status === 'UP') return true;
@@ -125,6 +135,7 @@ export function stopEmbeddedAuth() {
   stopping = true;
   clearTimeout(restartTimer);
   child?.kill('SIGTERM');
+  child = null;
 }
 
 function stopWithTheApi() {
@@ -137,7 +148,18 @@ function stopWithTheApi() {
   process.once('exit', stopEmbeddedAuth);
 }
 
-/** Starts the service and points the API at it. True once it is ready; false if the API should keep Node's sign-in. */
+/** Stops the service and leaves sign-in to Node. */
+function fallBack(message, details) {
+  log('error', `${message}; using Node sign-in`, details);
+  stopEmbeddedAuth();
+  env.authServiceUrl = '';
+  env.internalAuthSecret = '';
+}
+
+/**
+ * Starts the service and points the API at it. True when the service runs sign-in (ready, or still starting after
+ * READY_TIMEOUT_MS); false if the API should use Node's sign-in.
+ */
 export async function startEmbeddedAuth() {
   if (!fs.existsSync(env.authServiceBinary)) {
     log('error', 'auth service binary not found; using Node sign-in', { path: env.authServiceBinary });
@@ -152,14 +174,20 @@ export async function startEmbeddedAuth() {
 
   const started = Date.now();
   launch();
-  if (await ready()) {
+  if (await ready(READY_TIMEOUT_MS)) {
     log('info', 'auth service ready', { ms: Date.now() - started });
     stopWithTheApi();
     return true;
   }
-  log('error', 'auth service did not become ready; using Node sign-in', { waitedMs: Date.now() - started });
-  stopEmbeddedAuth();
-  env.authServiceUrl = '';
-  env.internalAuthSecret = '';
-  return false;
+  if (cannotRun) {
+    fallBack('the auth service could not run', { waitedMs: Date.now() - started });
+    return false;
+  }
+  log('error', 'the auth service is slow to start; serving anyway, members stay signed in', { waitedMs: Date.now() - started });
+  stopWithTheApi();
+  ready(GIVE_UP_MS - (Date.now() - started)).then((isReady) => {
+    if (isReady) log('info', 'auth service ready', { ms: Date.now() - started });
+    else if (!stopping) fallBack('the auth service did not become ready', { waitedMs: Date.now() - started });
+  });
+  return true;
 }
