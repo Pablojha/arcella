@@ -9,7 +9,7 @@ import NativeApp from './components/NativeApp';
 import OfflineBanner from './components/OfflineBanner';
 import StorageNotice from './components/StorageNotice';
 import { useAuth } from './context/AuthContext';
-import { socket } from './lib/realtime';
+import { closeRealtime, openRealtime, socket } from './lib/realtime';
 // Bundled up front: it is the first page new visitors see, so it shouldn't wait for a second download.
 import Landing from './pages/Landing';
 
@@ -126,7 +126,7 @@ export default function App() {
   useEffect(() => {
     if (!signedIn) return undefined;
     const id = setTimeout(() => TAB_PAGES.forEach((Page) => Page.preload()), 1500);
-    socket.connect();
+    openRealtime();
     // A phone may drop the connection while the app sleeps; reconnect as soon as it's back instead of waiting for a
     // ping to time out.
     const wake = () => !socket.connected && socket.connect();
@@ -134,7 +134,7 @@ export default function App() {
     return () => {
       clearTimeout(id);
       window.removeEventListener('app:resume', wake);
-      socket.disconnect();
+      closeRealtime();
     };
   }, [signedIn]);
 
