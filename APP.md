@@ -69,9 +69,11 @@ Run `npm run cap:sync` (or one of the commands above) after every change to the 
 - [Android Studio](https://developer.android.com/studio) (includes the Android SDK and JDK 21), or JDK 21 plus the Android command-line tools.
 - Node.js 22 and `npm install` in `frontend/`.
 
-### Get the debug APK without installing anything
+### Get the APK without installing anything
 
-GitHub builds it on every push that changes the app (workflow **Mobile apps**). Open the run under **Actions**, then **Artifacts → arcella-android**. The download contains `app-debug.apk` and `app-release.aab`.
+GitHub builds it on every push that changes the app (workflow **Mobile apps**). Open the run under **Actions**, then **Artifacts → arcella-android**. The download contains `app-debug.apk` and `app-release.aab`, plus `app-release.apk` once the repository has the signing secrets (see the release bundle below).
+
+**Hand out `app-release.apk`.** Every build of it is signed with the same key and has a higher version code, so a new one installs over the old one as an update: people stay signed in and keep everything on the phone. The debug APK gets a new key on every run, so it installs over an earlier one only after an uninstall, which signs the person out. Moving from a debug APK to the release APK also needs one uninstall, the last one.
 
 ### Build it yourself
 
@@ -86,17 +88,19 @@ Or run `npm run android` and press **Run** in Android Studio, with a phone or em
 ### Install the APK on a phone
 
 1. On the phone, allow installs from your browser or file manager, or turn on **Developer options → USB debugging**.
-2. Either copy `app-debug.apk` to the phone and open it, or connect it by USB and run `adb install -r app-debug.apk`.
+2. Either copy the APK (`app-release.apk`, or `app-debug.apk` for testing) to the phone and open it, or connect it by USB and run `adb install -r app-release.apk`.
 
 The debug app talks to the live API, so you can sign in with a real account. Its web view can be inspected from Chrome on a computer at `chrome://inspect`.
 
 ### Release bundle (AAB) for Google Play
 
-1. **Create an upload key, once.** Keep the file and passwords backed up outside the repository; every future update must be signed with the same key.
+1. **Create an upload key, once.** Keep the file and passwords backed up outside the repository; every future update must be signed with the same key. (Arcella's was made on 2026-12-08 with OpenSSL as a PKCS12 file, alias `arcella-upload`, certificate SHA-256 `47:C9:1A:4F:CC:F4:9F:50:02:FB:BD:88:42:9B:CA:1C:C3:FB:16:97:BD:87:5E:77:A5:F7:4B:E8:4D:F9:31:B7`. It stays outside the repository.)
 
    ```bash
    keytool -genkeypair -v -keystore arcella-upload.jks -alias arcella-upload -keyalg RSA -keysize 2048 -validity 10000
    ```
+
+   On Google Play, choose to use this same key as the app signing key when you enrol in Play App Signing: then people who installed the APK can update from Play without uninstalling.
 
 2. **Tell Gradle where it is.** Either copy `android/keystore.properties.example` to `android/keystore.properties` (git-ignored) and fill it in, or, to sign on GitHub, add these repository secrets: `ARCELLA_KEYSTORE_BASE64` (`base64 -w0 arcella-upload.jks`), `ARCELLA_KEYSTORE_PASSWORD`, `ARCELLA_KEY_ALIAS` and `ARCELLA_KEY_PASSWORD`.
 3. **Build:** `npm run android:release`, giving `android/app/build/outputs/bundle/release/app-release.aab`. On GitHub, the **Mobile apps** run builds it signed and sets the version code to the run number.

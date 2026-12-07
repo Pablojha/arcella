@@ -1,5 +1,6 @@
 # The Android and iOS apps (frontend/android, frontend/ios), on every push that touches the website or the apps:
-# - Android: the debug APK and the release bundle (AAB; signed only when the repository has the signing secrets).
+# - Android: the debug APK and the release bundle (AAB). With the repository's signing secrets, the bundle is signed and
+#   a signed release APK is built too: that is the one to install, as later ones install over it as updates.
 # - Android on an emulator, against a local API: the app starts, fits the screen, signs in through the phone's own
 #   HTTP and cookie store, keeps the session across restarts, and handles the back button, links and dark mode.
 # - iOS: a full Xcode build for the simulator, then the app launched there and photographed (no Apple account needed).
@@ -56,18 +57,27 @@ jobs:
         run: |
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "ARCELLA_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-      - name: Release bundle (version code = this run's number, so every upload is newer)
+      # With the signing secrets, also the release APK to hand out: always signed with the same key and numbered higher
+      # than the last, so each new one installs as an update and people keep their sign-in and everything on the phone.
+      # (The debug APK gets a new key on every run, so installing it over an earlier one needs an uninstall first.)
+      - name: Release bundle, and the signed release APK (version code = this run's number, so every build is newer)
         working-directory: frontend/android
         env:
           ARCELLA_KEYSTORE_PASSWORD: ${{ secrets.ARCELLA_KEYSTORE_PASSWORD }}
           ARCELLA_KEY_ALIAS: ${{ secrets.ARCELLA_KEY_ALIAS }}
           ARCELLA_KEY_PASSWORD: ${{ secrets.ARCELLA_KEY_PASSWORD }}
-        run: ./gradlew bundleRelease --no-daemon -PversionCode=${{ github.run_number }}
+        run: ./gradlew bundleRelease ${{ env.SIGNED == 'true' && 'assembleRelease' || '' }} --no-daemon -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
+      - name: Check the release APK is signed with the app's key
+        if: env.SIGNED == 'true'
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | grep -E 'Signer #1 certificate (DN|SHA-256)'
       - uses: actions/upload-artifact@v4
         with:
           name: arcella-android
           path: |
             frontend/android/app/build/outputs/apk/debug/app-debug.apk
+            frontend/android/app/build/outputs/apk/release/app-release.apk
             frontend/android/app/build/outputs/bundle/release/app-release.aab
 
   android-device:
