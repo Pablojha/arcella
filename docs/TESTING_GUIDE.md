@@ -4,7 +4,7 @@ Every suite runs against throwaway local databases and test accounts. None of th
 
 | Suite | Where | Needs |
 |---|---|---|
-| Auth service (Spring Boot) | `backend-springboot/src/test` | Java 21 and Maven (or Docker), and MongoDB |
+| Auth service (Spring Boot) | `backend-springboot/src/test` | Java 25 and Maven (or Docker), and MongoDB |
 | API (Node) | `backend/test` | Node 20+ (it starts its own in-memory MongoDB) |
 | Browser (Playwright) | `e2e/tests` | A running API and a website build |
 
@@ -25,7 +25,7 @@ TEST_MONGODB_URI=mongodb://127.0.0.1:27017/arcella_auth_test mvn -B test
 Without a local JDK, use Docker. The `arcella-m2` volume keeps downloads between runs:
 
 ```bash
-docker run --rm -v arcella-m2:/root/.m2 -v "$PWD":/app -w /app maven:3.9.9-eclipse-temurin-21 mvn -B test
+docker run --rm -v arcella-m2:/root/.m2 -v "$PWD":/app -w /app maven:3.9.16-eclipse-temurin-25 mvn -B test
 ```
 
 The service's tests cover:

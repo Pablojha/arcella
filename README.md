@@ -10,7 +10,7 @@ Live at **[arcella-seven.vercel.app](https://arcella-seven.vercel.app)**.
 | --- | --- | --- |
 | `backend/` | Node.js, Express 5, MongoDB (Mongoose), Socket.IO, JWT, Argon2id, zod 4, multer, Cloudinary, Web Push | Render (`render.yaml`) |
 | `frontend/` | React 19, Vite, Tailwind CSS 4, Framer Motion, React Router, axios, lucide-react | Vercel (`vercel.json`) |
-| `backend-springboot/` | Spring Boot 4, Java 21, Spring Security, MongoDB, RS256 JWT, Argon2id, Google OpenID Connect: the auth service, used when the API's `AUTH_SERVICE_URL` is set ([README](backend-springboot/README.md)) | Inside the API on Render, as a native binary on `127.0.0.1` ([how](docs/DEPLOYMENT_GUIDE.md)) |
+| `backend-springboot/` | Spring Boot 4, Java 25, Spring Security, MongoDB, RS256 JWT, Argon2id, Google OpenID Connect: the auth service, used when the API's `AUTH_SERVICE_URL` is set ([README](backend-springboot/README.md)) | Inside the API on Render, as a native binary on `127.0.0.1` ([how](docs/DEPLOYMENT_GUIDE.md)) |
 | `e2e/` | Playwright with axe-core | GitHub Actions (`.github/workflows/ci.yml`) |
 
 More documentation: [SECURITY.md](SECURITY.md) (security model and incident steps), [docs/API.md](docs/API.md) (endpoints), [docs/AUTHENTICATION_FLOW.md](docs/AUTHENTICATION_FLOW.md) and [docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md) (sign-in, sessions and the auth service), [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md), [docs/COMPLIANCE.md](docs/COMPLIANCE.md) (legal and compliance status), [CHANGELOG.md](CHANGELOG.md), [docs/AUDIT.md](docs/AUDIT.md) (the November 2026 audit), [docs/ROADMAP.md](docs/ROADMAP.md) (the plan towards a full professional network) and [APP.md](APP.md) (the Android and iOS apps).
@@ -51,7 +51,7 @@ Register with an address in `ADMIN_EMAIL` and confirm it with the one-time code 
 
 | Suite | Command | Needs |
 | --- | --- | --- |
-| Auth service (Spring Boot: hashing compatible with Node's, signed internal calls, registration, login, lockout, reset, refresh rotation and reuse, two-factor, Google sign-in against a fake provider) | `cd backend-springboot && mvn -B test` | Java 21 (or Docker) and MongoDB; see [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md) |
+| Auth service (Spring Boot: hashing compatible with Node's, signed internal calls, registration, login, lockout, reset, refresh rotation and reuse, two-factor, Google sign-in against a fake provider) | `cd backend-springboot && mvn -B test` | Java 25 (or Docker) and MongoDB; see [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md) |
 | API (28 end-to-end tests: auth, two-factor, devices and lockout, staff roles and suspensions, job applications, admin rights, posts, comments, chat, reactions, push notifications, colleges, several colleges per member, group chat, moderation, data export, account deletion) | `cd backend && npm test` | MongoDB. Uses a separate `arcella_test` database (override with `MONGODB_TEST_URI`); email and Cloudinary are switched off, so nothing leaves your machine |
 | Browser (Playwright: public pages and SEO tags, cookie notice, sign-up/login/logout/password reset, two-factor and devices, the hiring pipeline, staff moderation, several colleges and group chat, access control, education and the college switcher, live group chat with reactions, every page on 12 screens from 320 to 1920 px with nothing past the edge, WCAG 2.2 AA via axe-core in light and dark, internal links) | `cd e2e && npm test` | The API and a production build running (below) |
 

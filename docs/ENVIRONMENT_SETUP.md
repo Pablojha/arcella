@@ -74,7 +74,7 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out auth-private.p
    ```bash
    docker run --rm -it -p 8081:8081 -v arcella-m2:/root/.m2 -v "$PWD":/app -w /app \
      -e MONGODB_URI=mongodb://host.docker.internal:27017/arcella -e INTERNAL_AUTH_SECRET=... \
-     maven:3.9.9-eclipse-temurin-21 mvn spring-boot:run
+     maven:3.9.16-eclipse-temurin-25 mvn spring-boot:run
    ```
 3. **API:** in `backend/`, run `npm run dev`, with `AUTH_SERVICE_URL=http://localhost:8081` and the same secret in `.env`.
 4. **Website:** in `frontend/`, run `npm run dev`, with `VITE_API_URL=http://localhost:5000`.

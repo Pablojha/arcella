@@ -1,6 +1,6 @@
 # Arcella auth service
 
-A Spring Boot 4 service (Java 21) that owns Arcella's sign-in when the Node API's `AUTH_SERVICE_URL` is set. It handles:
+A Spring Boot 4 service (Java 25) that owns Arcella's sign-in when the Node API's `AUTH_SERVICE_URL` is set. It handles:
 
 - registration, email verification, login by email or username, forgot and reset password;
 - sessions with rotating refresh tokens, devices, sign out everywhere;
@@ -26,7 +26,7 @@ Without a local JDK, run it in Docker:
 
 ```bash
 docker run --rm -it -p 8081:8081 -v arcella-m2:/root/.m2 -v "$PWD":/app -w /app --env-file .env \
-  -e MONGODB_URI=mongodb://host.docker.internal:27017/arcella maven:3.9.9-eclipse-temurin-21 mvn spring-boot:run
+  -e MONGODB_URI=mongodb://host.docker.internal:27017/arcella maven:3.9.16-eclipse-temurin-25 mvn spring-boot:run
 ```
 
 Then start the Node API with `AUTH_SERVICE_URL=http://localhost:8081` and the same `INTERNAL_AUTH_SECRET`.

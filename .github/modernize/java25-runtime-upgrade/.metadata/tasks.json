@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Focused modernization task plan for upgrading Arcella's Spring Boot authentication service to Java 25 LTS.",
+  "tasks": [
+    {
+      "type": "upgrade",
+      "id": "001-upgrade-java-25-runtime",
+      "description": "Upgrade the Spring Boot auth service runtime from Java 21 to Java 25 LTS",
+      "reason": "The assessment identifies Java 21 as not being the latest LTS, and the user has selected Java 25 LTS as the target.",
+      "requirements": "Addresses assessment issue: Java Version is not the latest LTS (azure-java-version-02000) at backend-springboot/pom.xml. Upgrade only the backend-springboot Java runtime to Java 25 LTS while retaining Spring Boot 4.1.3 and existing behavior. Align its Maven compiler/runtime configuration, the service CI Java setup, Maven Temurin container commands in backend-springboot/README.md, docs/TESTING_GUIDE.md, docs/ENVIRONMENT_SETUP.md, and deploy/oracle/setup-auth-service.sh, plus Java 21 service-version statements in the root README and service documentation. Keep and validate the existing GraalVM 25 native-build configuration and its test path. Do not modify Node services, the separate Android Java 21 settings, unrelated cloud/security assessment findings, deployment scope, or add a Dockerfile or Maven Wrapper.",
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    }
+  ],
+  "metadata": {
+    "planName": "java25-runtime-upgrade",
+    "projectName": "Arcella Auth Service",
+    "language": "java",
+    "createdAt": "2026-12-03T23:03:46.218+05:30",
+    "version": "1.0"
+  }
+}

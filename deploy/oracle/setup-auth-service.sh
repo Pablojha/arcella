@@ -40,7 +40,7 @@ if [[ -d "$SRC/.git" ]]; then git -C "$SRC" fetch -q origin main && git -C "$SRC
 
 echo "== build"
 docker volume create arcella-m2 >/dev/null
-docker run --rm -v arcella-m2:/root/.m2 -v "$SRC/backend-springboot":/app -w /app maven:3.9.9-eclipse-temurin-21 mvn -B -q package -DskipTests
+docker run --rm -v arcella-m2:/root/.m2 -v "$SRC/backend-springboot":/app -w /app maven:3.9.16-eclipse-temurin-25 mvn -B -q package -DskipTests
 install -d -m 755 /opt/arcella-auth
 install -m 644 "$SRC/backend-springboot/target/arcella-auth.jar" /opt/arcella-auth/arcella-auth.jar
 
@@ -101,7 +101,7 @@ RestartSec=5
 ExecStartPre=-/usr/bin/docker rm -f arcella-auth
 ExecStart=/usr/bin/docker run --name arcella-auth --user 1000:1000 --read-only --tmpfs /tmp -p 8443:8443 \
   --env-file $ETC/service.env -v $ETC:$ETC:ro -v /opt/arcella-auth:/app:ro \
-  --memory 700m eclipse-temurin:21-jre java -XX:MaxRAMPercentage=75 -jar /app/arcella-auth.jar
+  --memory 700m eclipse-temurin:25-jre java -XX:MaxRAMPercentage=75 -jar /app/arcella-auth.jar
 ExecStop=/usr/bin/docker stop arcella-auth
 
 [Install]
