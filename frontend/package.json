@@ -44,7 +44,7 @@
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.6.3",
+    "@capacitor/cli": "^8.7.1",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.2.1",
     "tailwindcss": "^4.3.3",
